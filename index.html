@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>G0533: Wall Magnetism</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div id="game-shell">
+    <header id="top-bar">
+      <div class="brand">
+        <span class="badge">G0533</span>
+        <h1>Wall Magnetism</h1>
+      </div>
+      <div class="quick-actions">
+        <select id="level-select" aria-label="Select Level">
+          <option value="1">Level 1: Magnetic Basics</option>
+          <option value="2">Level 2: Ceiling Walk</option>
+          <option value="3">Level 3: Dual Cores</option>
+          <option value="4">Level 4: Moving Hazards</option>
+          <option value="5">Level 5: Vertical Shaft</option>
+          <option value="6">Level 6: Mag-Core Gauntlet</option>
+        </select>
+        <button id="btn-help" type="button">How to Play</button>
+        <button id="btn-restart" type="button">Restart (R)</button>
+      </div>
+    </header>
+    <main id="canvas-wrap">
+      <canvas id="game-canvas" width="960" height="600"></canvas>
+    </main>
+    <footer id="controls-bar">
+      <span><strong>Move:</strong> <code>A/D</code> / <code>&larr;/&rarr;</code></span>
+      <span><strong>Jump:</strong> <code>W</code> / <code>&uarr;</code> / <code>Space</code></span>
+      <span><strong>Stick to Cyan Walls:</strong> Hold <code>Shift</code> or <code>Space</code></span>
+      <span><strong>Restart:</strong> <code>R</code></span>
+    </footer>
+  </div>
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>
