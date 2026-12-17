@@ -12,6 +12,10 @@ export function renderGame(ctx, state) {
       ctx.strokeStyle = '#7dd3fc';
       ctx.lineWidth = 2;
       ctx.strokeRect(plat.x, plat.y, plat.w, plat.h);
+      ctx.strokeStyle = 'rgba(56, 189, 248, 0.25)';
+      ctx.setLineDash([4, 4]);
+      ctx.strokeRect(plat.x - 4, plat.y - 4, plat.w + 8, plat.h + 8);
+      ctx.setLineDash([]);
     }
   }
 
