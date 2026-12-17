@@ -9,3 +9,5 @@ A 2D HTML5 Canvas platformer where you stick to marked walls and ceilings.
 - **6 Progressive Levels**: Collect all Energy Cores and reach the Exit!
 
 - Polished gameplay balance and HUD clarity.
+
+- Verified 60fps requestAnimationFrame loop.
