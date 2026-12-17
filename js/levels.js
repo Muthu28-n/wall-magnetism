@@ -6,16 +6,17 @@ export function getLevelData(level) {
     case 1:
       return {
         name: 'Level 1: Magnetic Basics',
-        subtitle: 'Jump to the cyan magnetic wall, hold SHIFT/SPACE to stick, and grab the Core!',
+        subtitle: 'Press SPACE or Click to flip gravity, or Click the cyan wall to Magnet-Snap!',
         timeLimit: 120,
         start: { x: 80, y: 510 },
-        exit: { x: 860, y: 200 },
-        cores: [{ x: 480, y: 250, collected: false }],
+        exit: { x: 850, y: 150 },
+        cores: [{ x: 460, y: 210, collected: false }],
         platforms: [
           baseFloor,
-          { x: 260, y: 420, w: 120, h: 24, mag: false },
-          { x: 460, y: 180, w: 28, h: 260, mag: true },
-          { x: 740, y: 250, w: 180, h: 24, mag: false },
+          { x: 0, y: 80, w: 960, h: 24, mag: true },
+          { x: 240, y: 420, w: 140, h: 24, mag: false },
+          { x: 440, y: 250, w: 32, h: 220, mag: true },
+          { x: 700, y: 200, w: 240, h: 24, mag: false },
         ],
         hazards: [],
       };
