@@ -16,8 +16,9 @@ export function updateGame(state, dt) {
   }
 
   const p = state.player;
+  const gDir = p.gravityDir || 1;
   if (!p.stuck) {
-    p.vy += GRAVITY * dt;
+    p.vy += GRAVITY * gDir * dt;
   } else {
     p.vy = 0;
   }
