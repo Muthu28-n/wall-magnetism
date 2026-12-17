@@ -15,3 +15,5 @@ A 2D HTML5 Canvas platformer where you stick to marked walls and ceilings.
 - Polished gameplay balance and HUD clarity.
 
 - Verified 60fps requestAnimationFrame loop.
+
+- Polished gameplay balance and HUD clarity.
