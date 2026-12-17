@@ -7,7 +7,7 @@ export function getLevelData(level) {
       return {
         name: 'Level 1: Magnetic Basics',
         subtitle: 'Jump to the cyan magnetic wall, hold SHIFT/SPACE to stick, and grab the Core!',
-        timeLimit: 45,
+        timeLimit: 120,
         start: { x: 80, y: 510 },
         exit: { x: 860, y: 200 },
         cores: [{ x: 480, y: 250, collected: false }],
@@ -23,7 +23,7 @@ export function getLevelData(level) {
       return {
         name: 'Level 2: Ceiling Walk',
         subtitle: 'Stick to the cyan ceiling to cross the gap!',
-        timeLimit: 50,
+        timeLimit: 120,
         start: { x: 80, y: 510 },
         exit: { x: 860, y: 510 },
         cores: [{ x: 480, y: 140, collected: false }],
@@ -40,7 +40,7 @@ export function getLevelData(level) {
       return {
         name: 'Level 3: Dual Cores',
         subtitle: 'Collect both Energy Cores using magnetic walls!',
-        timeLimit: 55,
+        timeLimit: 120,
         start: { x: 80, y: 510 },
         exit: { x: 870, y: 160 },
         cores: [
@@ -60,7 +60,7 @@ export function getLevelData(level) {
       return {
         name: 'Level 4: Moving Hazards',
         subtitle: 'Dodge patrolling laser drones while sticking to walls!',
-        timeLimit: 55,
+        timeLimit: 120,
         start: { x: 70, y: 510 },
         exit: { x: 880, y: 510 },
         cores: [
@@ -83,7 +83,7 @@ export function getLevelData(level) {
       return {
         name: 'Level 5: Vertical Shaft',
         subtitle: 'Climb the twin magnetic shafts and grab 3 Cores!',
-        timeLimit: 60,
+        timeLimit: 120,
         start: { x: 80, y: 510 },
         exit: { x: 880, y: 150 },
         cores: [
@@ -109,7 +109,7 @@ export function getLevelData(level) {
       return {
         name: 'Level 6: Mag-Core Gauntlet',
         subtitle: 'Final Stage: 3 Cores, fast hazards, precision magnetism!',
-        timeLimit: 65,
+        timeLimit: 120,
         start: { x: 70, y: 510 },
         exit: { x: 880, y: 150 },
         cores: [
