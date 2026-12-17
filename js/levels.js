@@ -55,7 +55,7 @@ export function getLevelData(level) {
           { x: 500, y: 300, w: 26, h: 220, mag: true },
           { x: 760, y: 210, w: 160, h: 24, mag: false },
         ],
-        hazards: [{ x: 340, y: 536, w: 90, h: 24, vx: 110 }],
+        hazards: [{ x: 340, y: 536, w: 70, h: 20, vx: 70 }],
       };
     case 4:
       return {
@@ -76,8 +76,8 @@ export function getLevelData(level) {
           { x: 720, y: 200, w: 26, h: 260, mag: true },
         ],
         hazards: [
-          { x: 280, y: 340, w: 80, h: 20, vx: 140 },
-          { x: 540, y: 440, w: 80, h: 20, vx: -150 },
+          { x: 280, y: 340, w: 65, h: 18, vx: 90 },
+          { x: 540, y: 440, w: 65, h: 18, vx: -95 },
         ],
       };
     case 5:
@@ -101,8 +101,8 @@ export function getLevelData(level) {
           { x: 800, y: 200, w: 140, h: 24, mag: false },
         ],
         hazards: [
-          { x: 320, y: 536, w: 100, h: 24, vx: 160 },
-          { x: 540, y: 280, w: 80, h: 20, vx: -160 },
+          { x: 320, y: 536, w: 80, h: 20, vx: 100 },
+          { x: 540, y: 280, w: 65, h: 18, vx: -100 },
         ],
       };
     case 6:
@@ -127,9 +127,9 @@ export function getLevelData(level) {
           { x: 820, y: 200, w: 120, h: 24, mag: false },
         ],
         hazards: [
-          { x: 260, y: 310, w: 90, h: 20, vx: 190 },
-          { x: 520, y: 410, w: 90, h: 20, vx: -190 },
-          { x: 360, y: 536, w: 100, h: 24, vx: 170 },
+          { x: 260, y: 310, w: 70, h: 18, vx: 115 },
+          { x: 520, y: 410, w: 70, h: 18, vx: -115 },
+          { x: 360, y: 536, w: 80, h: 20, vx: 105 },
         ],
       };
   }
