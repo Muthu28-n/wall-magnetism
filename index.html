@@ -215,7 +215,7 @@
         <div class="overlay-card">
           <p class="overlay-kicker" id="overlay-kicker">Magnetic platformer</p>
           <h2 id="overlay-title">Ready to climb?</h2>
-          <p id="overlay-copy">Learn wall and ceiling magnetism, then time your route around the fixed spike bands.</p>
+          <p id="overlay-copy">Learn wall and ceiling magnetism, time the fixed spike bands, collect all three shards, and enter the glowing exit.</p>
           <button id="start-button" type="button">Start game</button>
         </div>
       </div>
@@ -267,6 +267,7 @@
         { x: 458, y: 30, w: 78, h: 76, edge: "ceiling" },
         { x: 585, y: 470, w: 72, h: 40, edge: "floor" }
       ];
+      const goal = { x: 880, y: 420, w: 56, h: 90 };
       const shardSpots = [
         { x: 220, y: 475 }, { x: 420, y: 75 }, { x: 810, y: 475 }
       ];
@@ -354,7 +355,7 @@
         overlayKicker.textContent = cleared ? "Level complete" : "Run interrupted";
         overlayTitle.textContent = cleared ? "Level 1 clear!" : "Spike contact";
         overlayCopy.textContent = cleared
-          ? `You mastered the magnetic route and scored ${score}. Ready for another run?`
+          ? `You reached the exit with all shards and scored ${score}. Ready for another run?`
           : `You scored ${score}. Watch the fixed spike bands and try the route again.`;
         startButton.textContent = cleared ? "Play again" : "Retry level";
         overlay.classList.remove("hidden");
@@ -634,7 +635,7 @@
             shards.splice(i, 1);
           }
         }
-        if (shardCount === shardSpots.length) {
+        if (shardCount === shardSpots.length && overlapsRect(playerBounds(), goal)) {
           endGame(true);
           return;
         }
@@ -907,11 +908,40 @@
         }
       }
 
+      function drawGoal() {
+        const unlocked = shardCount === shardSpots.length;
+        const color = unlocked ? "#8fffc1" : "#ffc857";
+        const remaining = shardSpots.length - shardCount;
+        context.save();
+        context.shadowColor = color;
+        context.shadowBlur = 10 + Math.sin(elapsed * 4) * 3;
+        context.fillStyle = unlocked ? "rgba(30, 108, 91, .42)" : "rgba(111, 77, 29, .42)";
+        context.beginPath();
+        context.roundRect(goal.x, goal.y, goal.w, goal.h, 10);
+        context.fill();
+        context.strokeStyle = color;
+        context.lineWidth = 2;
+        context.stroke();
+        context.shadowBlur = 0;
+        context.fillStyle = "#0a1724";
+        context.beginPath();
+        context.roundRect(goal.x + 9, goal.y + 10, goal.w - 18, goal.h - 10, 7);
+        context.fill();
+        context.fillStyle = color;
+        context.fillRect(goal.x + 8, goal.y + goal.h - 9, goal.w - 16, 3);
+        context.font = "800 9px system-ui, sans-serif";
+        context.textAlign = "center";
+        context.fillText(unlocked ? "EXIT OPEN" : `${remaining} SHARDS`, goal.x + goal.w / 2, goal.y - 8);
+        context.font = "900 8px system-ui, sans-serif";
+        context.fillText(unlocked ? "GO" : "LOCKED", goal.x + goal.w / 2, goal.y + goal.h / 2 + 3);
+        context.restore();
+      }
+
       function drawTutorial() {
         const content = [
           ["STEP 1 / 2  ·  WALL MAGNETISM", "E on; move into the striped wall.", "Hold ↑ / ↓ to climb."],
           ["STEP 2 / 2  ·  CEILING MAGNETISM", "Move ← / → above the first spikes.", "SPACE drops; W clears floor spikes."],
-          ["MAGNETIC ROUTE COMPLETE", "Wall + ceiling mastered.", "Time each switch past the spikes."]
+          ["CEILING LESSON COMPLETE", "Collect every shard.", "Enter the glowing exit to finish."]
         ][tutorialStep];
         const accent = tutorialStep === 0 ? "#ffc857" : tutorialStep === 1 ? "#70e7ef" : "#8fffc1";
         context.save();
@@ -939,6 +969,7 @@
         drawBackground();
         drawLevel();
         drawHazards();
+        drawGoal();
         drawTutorial();
 
         for (const shard of shards) {
