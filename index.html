@@ -210,12 +210,12 @@
     </header>
 
     <section class="game-frame" aria-label="Magnetic Drift game">
-      <canvas id="game" aria-label="Platform through a magnetic room with floors, ceilings, platforms, and magnetic walls"></canvas>
+      <canvas id="game" aria-label="Level 1 magnetic platformer with wall and ceiling rails, static spike hazards, and collectibles"></canvas>
       <div class="overlay" id="overlay">
         <div class="overlay-card">
           <p class="overlay-kicker" id="overlay-kicker">Magnetic platformer</p>
           <h2 id="overlay-title">Ready to climb?</h2>
-          <p id="overlay-copy">Learn the magnetic route in two steps: stick to the striped wall, then climb onto the ceiling and move upside down.</p>
+          <p id="overlay-copy">Learn wall and ceiling magnetism, then time your route around the fixed spike bands.</p>
           <button id="start-button" type="button">Start game</button>
         </div>
       </div>
@@ -260,11 +260,15 @@
         { x: 750, y: 420, w: 130, h: 18, kind: "platform" }
       ];
       const markedWalls = [
-        { x: 310, y: 30, w: 26, h: 480 }
+        { x: 310, y: 70, w: 26, h: 440 }
       ];
       const collisionSurfaces = solids.concat(markedWalls);
+      const hazards = [
+        { x: 458, y: 30, w: 78, h: 76, edge: "ceiling" },
+        { x: 585, y: 470, w: 72, h: 40, edge: "floor" }
+      ];
       const shardSpots = [
-        { x: 220, y: 475 }, { x: 490, y: 75 }, { x: 810, y: 400 }
+        { x: 220, y: 475 }, { x: 420, y: 75 }, { x: 810, y: 475 }
       ];
       let shards = [];
       const particles = [];
@@ -337,7 +341,7 @@
         requestAnimationFrame(loop);
       }
 
-      function endGame() {
+      function endGame(cleared) {
         running = false;
         paused = false;
         gameOver = true;
@@ -347,10 +351,12 @@
           localStorage.setItem("magnetic-drift-best", String(best));
           bestElement.textContent = String(best).padStart(4, "0");
         }
-        overlayKicker.textContent = "Run complete";
-        overlayTitle.textContent = "Room cleared!";
-        overlayCopy.textContent = `You collected every shard and scored ${score}. Ready for another run?`;
-        startButton.textContent = "Play again";
+        overlayKicker.textContent = cleared ? "Level complete" : "Run interrupted";
+        overlayTitle.textContent = cleared ? "Level 1 clear!" : "Spike contact";
+        overlayCopy.textContent = cleared
+          ? `You mastered the magnetic route and scored ${score}. Ready for another run?`
+          : `You scored ${score}. Watch the fixed spike bands and try the route again.`;
+        startButton.textContent = cleared ? "Play again" : "Retry level";
         overlay.classList.remove("hidden");
       }
 
@@ -605,6 +611,13 @@
         if (attachedType === "wall") tutorialStep = Math.max(tutorialStep, 1);
         if (attachedType === "ceiling") tutorialStep = 2;
 
+        for (const hazard of hazards) {
+          if (overlapsRect(playerBounds(), hazard)) {
+            endGame(false);
+            return;
+          }
+        }
+
         for (let i = shards.length - 1; i >= 0; i--) {
           const shard = shards[i];
           shard.phase += dt * 4;
@@ -622,7 +635,7 @@
           }
         }
         if (shardCount === shardSpots.length) {
-          endGame();
+          endGame(true);
           return;
         }
 
@@ -864,11 +877,41 @@
         }
       }
 
+      function drawHazards() {
+        for (const hazard of hazards) {
+          context.save();
+          context.shadowColor = "#ff4f73";
+          context.shadowBlur = 12;
+          context.fillStyle = "rgba(110, 31, 51, .92)";
+          context.fillRect(hazard.x, hazard.y, hazard.w, hazard.h);
+          context.strokeStyle = "#ff6d83";
+          context.lineWidth = 2;
+          context.strokeRect(hazard.x + 1, hazard.y + 1, hazard.w - 2, hazard.h - 2);
+          context.fillStyle = "#ff617b";
+          context.beginPath();
+          if (hazard.edge === "ceiling") {
+            for (let x = hazard.x; x < hazard.x + hazard.w; x += 18) {
+              context.moveTo(x, hazard.y);
+              context.lineTo(x + 9, hazard.y + 28);
+              context.lineTo(x + 18, hazard.y);
+            }
+          } else {
+            for (let x = hazard.x; x < hazard.x + hazard.w; x += 18) {
+              context.moveTo(x, hazard.y + hazard.h);
+              context.lineTo(x + 9, hazard.y + hazard.h - 28);
+              context.lineTo(x + 18, hazard.y + hazard.h);
+            }
+          }
+          context.fill();
+          context.restore();
+        }
+      }
+
       function drawTutorial() {
         const content = [
-          ["STEP 1 / 2  ·  WALL MAGNETISM", "Move into the striped wall.", "Hold ↑ / ↓ to climb."],
-          ["STEP 2 / 2  ·  CEILING MAGNETISM", "Keep climbing around the corner.", "← / → move upside down."],
-          ["MAGNETIC ROUTE COMPLETE", "Floor → wall → ceiling", "SPACE switches polarity."]
+          ["STEP 1 / 2  ·  WALL MAGNETISM", "E on; move into the striped wall.", "Hold ↑ / ↓ to climb."],
+          ["STEP 2 / 2  ·  CEILING MAGNETISM", "Move ← / → above the first spikes.", "SPACE drops; W clears floor spikes."],
+          ["MAGNETIC ROUTE COMPLETE", "Wall + ceiling mastered.", "Time each switch past the spikes."]
         ][tutorialStep];
         const accent = tutorialStep === 0 ? "#ffc857" : tutorialStep === 1 ? "#70e7ef" : "#8fffc1";
         context.save();
@@ -895,6 +938,7 @@
         context.clearRect(0, 0, width, height);
         drawBackground();
         drawLevel();
+        drawHazards();
         drawTutorial();
 
         for (const shard of shards) {
