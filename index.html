@@ -64,6 +64,7 @@
     }
 
     .stat { min-width: 62px; }
+    .stat-player .stat-value { font-size: .82rem; white-space: nowrap; }
 
     .stat-label {
       display: block;
@@ -167,9 +168,9 @@
 
     @media (max-width: 600px) {
       body { padding: 14px; }
-      .topbar { align-items: center; margin-bottom: 11px; }
-      .stats { gap: 13px; }
-      .stat { min-width: auto; }
+      .topbar { align-items: center; flex-wrap: wrap; margin-bottom: 11px; }
+      .stats { width: 100%; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px 13px; }
+      .stat { min-width: 0; }
       .stat-label { font-size: .55rem; }
       .stat-value { font-size: .9rem; }
       .bottom-bar { font-size: .68rem; }
@@ -205,7 +206,10 @@
       <div class="stats" aria-label="Game statistics">
         <div class="stat"><span class="stat-label">SCORE</span><span class="stat-value" id="score">0000</span></div>
         <div class="stat"><span class="stat-label">BEST</span><span class="stat-value" id="best">0000</span></div>
-        <div class="stat"><span class="stat-label" id="objective-label">SHARDS</span><span class="stat-value" id="shards">0</span></div>
+        <div class="stat"><span class="stat-label">TIME</span><span class="stat-value" id="timer">00:00</span></div>
+        <div class="stat"><span class="stat-label">LEVEL</span><span class="stat-value" id="current-level">1 / 2</span></div>
+        <div class="stat"><span class="stat-label" id="objective-label">SHARDS</span><span class="stat-value" id="objective-progress">0/3</span></div>
+        <div class="stat stat-player"><span class="stat-label">PLAYER / MAGNET</span><span class="stat-value" id="player-status">AIR · ON</span></div>
       </div>
     </header>
 
@@ -242,7 +246,10 @@
       const startButton = document.getElementById("start-button");
       const scoreElement = document.getElementById("score");
       const bestElement = document.getElementById("best");
-      const shardsElement = document.getElementById("shards");
+      const timerElement = document.getElementById("timer");
+      const currentLevelElement = document.getElementById("current-level");
+      const objectiveProgressElement = document.getElementById("objective-progress");
+      const playerStatusElement = document.getElementById("player-status");
       const magnetStateElement = document.getElementById("magnet-state");
       const overlayTitle = document.getElementById("overlay-title");
       const overlayCopy = document.getElementById("overlay-copy");
@@ -318,6 +325,7 @@
       let gameOver = false;
       let nextLevelPending = false;
       let elapsed = 0;
+      let displayedSeconds = 0;
       let shardCount = 0;
       let jumpPressed = false;
       let tutorialStep = 0;
@@ -353,6 +361,7 @@
         shardSpots = level.shards;
         targetSpots = level.targets;
         levelLabelElement.textContent = level.label;
+        currentLevelElement.textContent = `${index + 1} / ${levels.length}`;
         objectiveLabelElement.textContent = targetSpots.length > 0 ? "TARGETS" : "SHARDS";
         canvas.setAttribute(
           "aria-label",
@@ -374,6 +383,22 @@
 
       function objectivesComplete() {
         return objectiveTotal() > 0 && objectiveCount() === objectiveTotal();
+      }
+
+      function updatePlayerStatus() {
+        const surface = attachedType === "wall"
+          ? "WALL"
+          : attachedType === "ceiling"
+            ? "CEILING"
+            : player.grounded ? "GROUND" : "AIR";
+        const status = `${surface} · ${magnetEnabled ? "ON" : "OFF"}`;
+        if (playerStatusElement.textContent !== status) playerStatusElement.textContent = status;
+      }
+
+      function formatTime(totalSeconds) {
+        const minutes = Math.floor(totalSeconds / 60);
+        const seconds = totalSeconds % 60;
+        return `${String(minutes).padStart(2, "0")}:${String(seconds).padStart(2, "0")}`;
       }
 
       function resetGame() {
@@ -398,11 +423,14 @@
         targets = targetSpots.map((target) => ({ ...target, phase: Math.random() * 6, active: false }));
         particles.length = 0;
         elapsed = 0;
+        displayedSeconds = 0;
         shardCount = 0;
         jumpPressed = false;
         tutorialStep = 0;
         scoreElement.textContent = "0000";
-        shardsElement.textContent = "0";
+        timerElement.textContent = "00:00";
+        objectiveProgressElement.textContent = `0/${objectiveTotal()}`;
+        updatePlayerStatus();
         gameOver = false;
       }
 
@@ -570,6 +598,11 @@
 
       function update(dt) {
         elapsed += dt;
+        const currentSecond = Math.floor(elapsed);
+        if (currentSecond !== displayedSeconds) {
+          displayedSeconds = currentSecond;
+          timerElement.textContent = formatTime(currentSecond);
+        }
         for (const hazard of hazards) {
           if (!hazard.motionAxis) continue;
           const offset = Math.sin(elapsed * hazard.frequency + hazard.phase) * hazard.amplitude;
@@ -720,6 +753,7 @@
         }
         if (attachedType === "wall") tutorialStep = Math.max(tutorialStep, 1);
         if (attachedType === "ceiling") tutorialStep = 2;
+        updatePlayerStatus();
 
         for (const hazard of hazards) {
           if (overlapsRect(playerBounds(), hazard)) {
@@ -736,7 +770,7 @@
           const nearestY = Math.max(bounds.top, Math.min(shard.y, bounds.bottom));
           if (Math.hypot(shard.x - nearestX, shard.y - nearestY) < shard.radius + 3) {
             shardCount++;
-            shardsElement.textContent = String(shardCount);
+            objectiveProgressElement.textContent = `${shardCount}/${objectiveTotal()}`;
             for (let n = 0; n < 8; n++) {
               const angle = n * Math.PI / 4;
               particles.push({ x: shard.x, y: shard.y, vx: Math.cos(angle) * 100, vy: Math.sin(angle) * 100, life: 0.4, color: "#ffe68a" });
@@ -765,7 +799,7 @@
             }
           }
         }
-        shardsElement.textContent = String(objectiveCount());
+        objectiveProgressElement.textContent = `${objectiveCount()}/${objectiveTotal()}`;
         if (objectivesComplete() && overlapsRect(playerBounds(), goal)) {
           endGame(true);
           return;
