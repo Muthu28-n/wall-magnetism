@@ -246,7 +246,10 @@
       const overlayKicker = document.getElementById("overlay-kicker");
       const width = 960;
       const height = 540;
-      const player = { x: 75, y: 480, radius: 13, polarity: 1, vy: 0, grounded: false };
+      const player = {
+        x: 75, y: 480, halfWidth: 10, halfHeight: 13, polarity: 1,
+        vy: 0, grounded: false, facing: 1, runTime: 0
+      };
       const keys = new Set();
       const solids = [
         { x: 0, y: 0, w: width, h: 30, kind: "ceiling" },
@@ -361,6 +364,20 @@
         }
       }
 
+      function playerBounds() {
+        return {
+          left: player.x - player.halfWidth,
+          right: player.x + player.halfWidth,
+          top: player.y - player.halfHeight,
+          bottom: player.y + player.halfHeight
+        };
+      }
+
+      function overlapsRect(bounds, rect) {
+        return bounds.right > rect.x && bounds.left < rect.x + rect.w &&
+          bounds.bottom > rect.y && bounds.top < rect.y + rect.h;
+      }
+
       function update(dt) {
         elapsed += dt;
         if (jumpPressed) {
@@ -368,16 +385,17 @@
           jumpPressed = false;
         }
 
-        const horizontalInput = (keys.has("ArrowRight") || keys.has("d") ? 1 : 0) -
-          (keys.has("ArrowLeft") || keys.has("a") ? 1 : 0) + pointerDirection;
+        const horizontalInput = Math.max(-1, Math.min(1,
+          (keys.has("ArrowRight") || keys.has("d") ? 1 : 0) -
+          (keys.has("ArrowLeft") || keys.has("a") ? 1 : 0) + pointerDirection));
         const previousX = player.x;
+        if (horizontalInput !== 0) player.facing = Math.sign(horizontalInput);
+        player.runTime += Math.abs(horizontalInput) * dt * (player.grounded ? 13 : 4);
         player.x += horizontalInput * 260 * dt;
-        player.x = Math.max(player.radius + 3, Math.min(width - player.radius - 3, player.x));
+        player.x = Math.max(player.halfWidth + 3, Math.min(width - player.halfWidth - 3, player.x));
         for (const solid of solids) {
-          const overlapsY = player.y + player.radius > solid.y && player.y - player.radius < solid.y + solid.h;
-          const overlapsX = player.x + player.radius > solid.x && player.x - player.radius < solid.x + solid.w;
-          if (overlapsX && overlapsY) {
-            player.x = horizontalInput > 0 ? solid.x - player.radius : solid.x + solid.w + player.radius;
+          if (overlapsRect(playerBounds(), solid)) {
+            player.x = horizontalInput > 0 ? solid.x - player.halfWidth : solid.x + solid.w + player.halfWidth;
             if (horizontalInput === 0) player.x = previousX;
           }
         }
@@ -388,15 +406,13 @@
         player.vy = Math.max(-620, Math.min(620, player.vy));
         player.y += player.vy * dt;
         for (const solid of solids) {
-          const overlapsX = player.x + player.radius > solid.x && player.x - player.radius < solid.x + solid.w;
-          const overlapsY = player.y + player.radius > solid.y && player.y - player.radius < solid.y + solid.h;
-          if (!overlapsX || !overlapsY) continue;
+          if (!overlapsRect(playerBounds(), solid)) continue;
 
           if (previousY <= solid.y) {
-            player.y = solid.y - player.radius;
+            player.y = solid.y - player.halfHeight;
             if (player.polarity > 0) player.grounded = true;
           } else if (previousY >= solid.y + solid.h) {
-            player.y = solid.y + solid.h + player.radius;
+            player.y = solid.y + solid.h + player.halfHeight;
             if (player.polarity < 0) player.grounded = true;
           } else {
             player.y = previousY;
@@ -405,8 +421,7 @@
         }
 
         for (const wall of markedWalls) {
-          if (player.x + player.radius > wall.x && player.x - player.radius < wall.x + wall.w &&
-              player.y + player.radius > wall.y && player.y - player.radius < wall.y + wall.h) {
+          if (overlapsRect(playerBounds(), wall)) {
             endGame();
             return;
           }
@@ -415,9 +430,10 @@
         for (let i = shards.length - 1; i >= 0; i--) {
           const shard = shards[i];
           shard.phase += dt * 4;
-          const dx = player.x - shard.x;
-          const dy = player.y - shard.y;
-          if (Math.hypot(dx, dy) < player.radius + shard.radius + 3) {
+          const bounds = playerBounds();
+          const nearestX = Math.max(bounds.left, Math.min(shard.x, bounds.right));
+          const nearestY = Math.max(bounds.top, Math.min(shard.y, bounds.bottom));
+          if (Math.hypot(shard.x - nearestX, shard.y - nearestY) < shard.radius + 3) {
             shardCount++;
             shardsElement.textContent = String(shardCount);
             for (let n = 0; n < 8; n++) {
@@ -530,30 +546,82 @@
 
       function drawPlayer() {
         const glowColor = player.polarity > 0 ? "#50dff2" : "#ff63c8";
+        const runningFrame = player.grounded ? Math.sin(player.runTime) * 4 : 0;
         context.save();
-        context.shadowBlur = 22;
+        context.translate(player.x, player.y);
+        context.scale(player.facing, player.polarity);
+
+        if (player.grounded) {
+          context.fillStyle = "rgba(0, 0, 0, .32)";
+          context.beginPath();
+          context.ellipse(0, 19, 16, 4, 0, 0, Math.PI * 2);
+          context.fill();
+        }
+
+        context.shadowBlur = 16;
         context.shadowColor = glowColor;
-        context.fillStyle = glowColor;
-        context.beginPath();
-        context.arc(player.x, player.y, player.radius, 0, Math.PI * 2);
-        context.fill();
-        context.shadowBlur = 0;
-        context.fillStyle = "#efffff";
-        context.beginPath();
-        context.arc(player.x - 3, player.y - 3, 4, 0, Math.PI * 2);
-        context.fill();
         context.strokeStyle = glowColor;
-        context.globalAlpha = 0.38;
         context.lineWidth = 2;
         context.beginPath();
-        context.arc(player.x, player.y, 23 + Math.sin(elapsed * 8) * 2, 0, Math.PI * 2);
+        context.ellipse(0, 0, 17 + Math.sin(elapsed * 8) * 1.5, 21, 0, 0, Math.PI * 2);
         context.stroke();
-        context.restore();
+        context.shadowBlur = 0;
 
-        context.fillStyle = "#8197ae";
-        context.font = "700 9px system-ui, sans-serif";
-        context.textAlign = "center";
-        context.fillText(player.polarity > 0 ? "N" : "S", player.x, player.y + 3);
+        context.strokeStyle = "#18283b";
+        context.lineWidth = 5;
+        context.lineCap = "round";
+        context.beginPath();
+        context.moveTo(-5, 9);
+        context.lineTo(-6 + runningFrame, 16);
+        context.moveTo(5, 9);
+        context.lineTo(6 - runningFrame, 16);
+        context.stroke();
+        context.fillStyle = "#152538";
+        context.beginPath();
+        context.ellipse(-6 + runningFrame, 17, 5, 3, 0, 0, Math.PI * 2);
+        context.ellipse(6 - runningFrame, 17, 5, 3, 0, 0, Math.PI * 2);
+        context.fill();
+
+        const armor = context.createLinearGradient(-10, -9, 10, 10);
+        armor.addColorStop(0, "#b7d4e5");
+        armor.addColorStop(0.38, "#536e89");
+        armor.addColorStop(1, "#263e59");
+        context.fillStyle = armor;
+        context.strokeStyle = "#c5e0ed";
+        context.lineWidth = 1.5;
+        context.beginPath();
+        context.roundRect(-9, -9, 18, 21, 6);
+        context.fill();
+        context.stroke();
+
+        context.fillStyle = "#24384e";
+        context.beginPath();
+        context.roundRect(-11, -7, 4, 10, 2);
+        context.roundRect(7, -7, 4, 10, 2);
+        context.fill();
+
+        context.fillStyle = "#d9eafa";
+        context.beginPath();
+        context.arc(0, -11, 9, 0, Math.PI * 2);
+        context.fill();
+        context.strokeStyle = "#536d84";
+        context.lineWidth = 1.5;
+        context.stroke();
+        context.fillStyle = "#102239";
+        context.beginPath();
+        context.roundRect(-6, -14, 12, 6, 3);
+        context.fill();
+        context.fillStyle = glowColor;
+        context.shadowBlur = 8;
+        context.shadowColor = glowColor;
+        context.fillRect(2, -12, 4, 2);
+        context.shadowBlur = 0;
+
+        context.fillStyle = glowColor;
+        context.beginPath();
+        context.arc(0, 2, 3, 0, Math.PI * 2);
+        context.fill();
+        context.restore();
       }
 
       function draw() {
