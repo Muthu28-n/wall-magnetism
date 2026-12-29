@@ -90,6 +90,26 @@
       box-shadow: 0 24px 80px #0008, 0 0 0 5px #111a28;
     }
 
+    @keyframes collision-impact {
+      0%, 100% { transform: translateX(0); filter: brightness(1); }
+      18% { transform: translateX(-7px); filter: brightness(1.65) saturate(1.4); }
+      38% { transform: translateX(5px); filter: brightness(.9); }
+      58% { transform: translateX(-3px); filter: brightness(1.2); }
+      78% { transform: translateX(2px); filter: brightness(1); }
+    }
+
+    @keyframes clear-flash {
+      0%, 100% { filter: brightness(1); }
+      45% { filter: brightness(1.45) saturate(1.3); }
+    }
+
+    .game-frame.impact canvas { animation: collision-impact .38s ease-out; }
+    .game-frame.complete canvas { animation: clear-flash .5s ease-out; }
+
+    @media (prefers-reduced-motion: reduce) {
+      .game-frame.impact canvas, .game-frame.complete canvas { animation: none; }
+    }
+
     canvas {
       display: block;
       width: 100%;
@@ -240,6 +260,7 @@
 
   <script>
     (() => {
+      const gameFrame = document.querySelector(".game-frame");
       const canvas = document.getElementById("game");
       const context = canvas.getContext("2d");
       const overlay = document.getElementById("overlay");
@@ -260,7 +281,7 @@
       const height = 540;
       const player = {
         x: 75, y: 480, halfWidth: 15, halfHeight: 20, polarity: 1,
-        vy: 0, grounded: false, facing: 1, runTime: 0
+        vy: 0, grounded: false, facing: 1, runTime: 0, moveInput: 0
       };
       const keys = new Set();
       const levels = [
@@ -333,6 +354,9 @@
       let attachedWall = null;
       let attachedType = null;
       let attachedSide = 0;
+      let audioContext = null;
+      let movementEffectTimer = 0;
+      let attachmentFlash = 0;
       let lastTime = 0;
       let best = Number(localStorage.getItem("magnetic-drift-best") || 0);
       let pointerDirection = 0;
@@ -401,6 +425,84 @@
         return `${String(minutes).padStart(2, "0")}:${String(seconds).padStart(2, "0")}`;
       }
 
+      function initializeAudio() {
+        if (!audioContext) audioContext = new AudioContext();
+        if (audioContext.state === "suspended") void audioContext.resume();
+      }
+
+      function playTone(startFrequency, endFrequency, duration, type = "sine", volume = 0.035) {
+        if (!audioContext || audioContext.state !== "running") return;
+        const now = audioContext.currentTime;
+        const oscillator = audioContext.createOscillator();
+        const gain = audioContext.createGain();
+        oscillator.type = type;
+        oscillator.frequency.setValueAtTime(startFrequency, now);
+        oscillator.frequency.exponentialRampToValueAtTime(Math.max(endFrequency, 1), now + duration);
+        gain.gain.setValueAtTime(0.0001, now);
+        gain.gain.exponentialRampToValueAtTime(volume, now + 0.012);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+        oscillator.connect(gain);
+        gain.connect(audioContext.destination);
+        oscillator.start(now);
+        oscillator.stop(now + duration + 0.01);
+      }
+
+      function spawnBurst(x, y, count, color, speed = 110, life = 0.35) {
+        for (let i = 0; i < count; i++) {
+          const angle = i * Math.PI * 2 / count;
+          particles.push({
+            x, y,
+            vx: Math.cos(angle) * speed,
+            vy: Math.sin(angle) * speed,
+            life,
+            color,
+            radius: i % 2 === 0 ? 3 : 2
+          });
+        }
+      }
+
+      function attachmentFeedback() {
+        const contactX = attachedType === "wall"
+          ? player.x - attachedSide * player.halfWidth
+          : player.x;
+        const contactY = attachedType === "ceiling"
+          ? player.y - player.halfHeight
+          : player.y;
+        spawnBurst(contactX, contactY, 10, "#a9ffd0", 125, 0.32);
+        attachmentFlash = 0.3;
+        playTone(290, 760, 0.12, "triangle", 0.045);
+        playTone(590, 940, 0.08, "sine", 0.018);
+      }
+
+      function updateMovementEffects(dt, horizontalInput, verticalInput) {
+        const movingOnSurface = (player.grounded && horizontalInput !== 0) ||
+          (attachedType === "wall" && verticalInput !== 0);
+        if (!movingOnSurface) {
+          movementEffectTimer = 0;
+          return;
+        }
+        movementEffectTimer += dt;
+        if (movementEffectTimer < 0.09) return;
+        movementEffectTimer %= 0.09;
+        const surfaceY = attachedType === "wall"
+          ? player.y
+          : player.y + player.polarity * (player.halfHeight - 3);
+        const color = attachedWall ? "#a9ffd0" : "#65eaff";
+        for (let i = 0; i < 2; i++) {
+          particles.push({
+            x: player.x - player.facing * 12 + (Math.random() - 0.5) * 5,
+            y: surfaceY,
+            vx: -player.facing * (24 + Math.random() * 38),
+            vy: attachedType === "wall"
+              ? (i === 0 ? -1 : 1) * (18 + Math.random() * 20)
+              : player.polarity * (28 + Math.random() * 22),
+            life: 0.22,
+            color,
+            radius: 1.5
+          });
+        }
+      }
+
       function resetGame() {
         player.x = 75;
         player.y = 480;
@@ -414,6 +516,10 @@
         attachedWall = null;
         attachedType = null;
         attachedSide = 0;
+        movementEffectTimer = 0;
+        attachmentFlash = 0;
+        player.moveInput = 0;
+        gameFrame.classList.remove("impact", "complete");
         hazards = levels[levelIndex].hazards.map((hazard) => ({
           ...hazard,
           originX: hazard.x,
@@ -435,6 +541,7 @@
       }
 
       function beginGame() {
+        initializeAudio();
         resetGame();
         paused = false;
         running = true;
@@ -463,6 +570,10 @@
         running = false;
         paused = false;
         gameOver = true;
+        gameFrame.classList.remove("impact", "complete");
+        gameFrame.classList.add(cleared ? "complete" : "impact");
+        playTone(cleared ? 520 : 120, cleared ? 1040 : 48, cleared ? 0.28 : 0.22,
+          cleared ? "triangle" : "sawtooth", cleared ? 0.045 : 0.055);
         const score = Math.floor(elapsed * 10 + objectiveCount() * 100);
         if (score > best) {
           best = score;
@@ -503,13 +614,8 @@
           player.grounded = false;
         }
         player.polarity *= -1;
-        for (let i = 0; i < 9; i++) {
-          const angle = Math.random() * Math.PI * 2;
-          particles.push({
-            x: player.x, y: player.y, vx: Math.cos(angle) * 90,
-            vy: Math.sin(angle) * 90, life: 0.32, color: player.polarity > 0 ? "#65eaff" : "#ff78cf"
-          });
-        }
+        spawnBurst(player.x, player.y, 9, player.polarity > 0 ? "#65eaff" : "#ff78cf", 90, 0.32);
+        playTone(620, 150, 0.16, "triangle", 0.035);
       }
 
       function toggleMagnet() {
@@ -524,6 +630,7 @@
           attachedType = null;
           attachedSide = 0;
           player.grounded = false;
+          playTone(420, 160, 0.1, "triangle", 0.025);
           return;
         }
         if (!magnetEnabled) return;
@@ -535,12 +642,14 @@
             attachedWall = wall;
             attachedType = "wall";
             attachedSide = -1;
+            attachmentFeedback();
             return;
           }
           if (Math.abs(bounds.left - wall.x - wall.w) < 0.1) {
             attachedWall = wall;
             attachedType = "wall";
             attachedSide = 1;
+            attachmentFeedback();
             return;
           }
         }
@@ -549,6 +658,7 @@
           attachedWall = ceiling;
           attachedType = "ceiling";
           attachedSide = 0;
+          attachmentFeedback();
         }
       }
 
@@ -561,6 +671,7 @@
           attachedSide = 0;
           player.vy = -player.polarity * 460;
           player.grounded = false;
+          playTone(480, 210, 0.09, "triangle", 0.022);
           return;
         }
         if (running && player.grounded) {
@@ -597,6 +708,9 @@
       }
 
       function update(dt) {
+        const previousAttachment = attachedWall;
+        const wasGrounded = player.grounded;
+        attachmentFlash = Math.max(0, attachmentFlash - dt);
         elapsed += dt;
         const currentSecond = Math.floor(elapsed);
         if (currentSecond !== displayedSeconds) {
@@ -620,6 +734,7 @@
         const verticalInput = Math.max(-1, Math.min(1,
           (keys.has("ArrowDown") ? 1 : 0) - (keys.has("ArrowUp") ? 1 : 0) + pointerVertical));
         if (horizontalInput !== 0) player.facing = Math.sign(horizontalInput);
+        player.moveInput = horizontalInput;
         player.runTime += Math.abs(horizontalInput) * dt * (player.grounded ? 13 : 4);
 
         if (attachedWall) {
@@ -753,6 +868,13 @@
         }
         if (attachedType === "wall") tutorialStep = Math.max(tutorialStep, 1);
         if (attachedType === "ceiling") tutorialStep = 2;
+        if (attachedWall && attachedWall !== previousAttachment) attachmentFeedback();
+        if (player.grounded && !wasGrounded && !attachedWall) {
+          const contactY = player.y + player.polarity * (player.halfHeight - 3);
+          spawnBurst(player.x, contactY, 6, "#78dff0", 48, 0.24);
+          playTone(150, 88, 0.08, "triangle", 0.018);
+        }
+        updateMovementEffects(dt, horizontalInput, verticalInput);
         updatePlayerStatus();
 
         for (const hazard of hazards) {
@@ -771,10 +893,8 @@
           if (Math.hypot(shard.x - nearestX, shard.y - nearestY) < shard.radius + 3) {
             shardCount++;
             objectiveProgressElement.textContent = `${shardCount}/${objectiveTotal()}`;
-            for (let n = 0; n < 8; n++) {
-              const angle = n * Math.PI / 4;
-              particles.push({ x: shard.x, y: shard.y, vx: Math.cos(angle) * 100, vy: Math.sin(angle) * 100, life: 0.4, color: "#ffe68a" });
-            }
+            spawnBurst(shard.x, shard.y, 8, "#ffe68a", 100, 0.4);
+            playTone(560, 880, 0.09, "sine", 0.025);
             shards.splice(i, 1);
           }
         }
@@ -790,13 +910,8 @@
           const magneticContact = magnetEnabled && (player.grounded || attachedType === "ceiling");
           if (magneticContact && overlapsRect(playerBounds(), targetBounds)) {
             target.active = true;
-            for (let n = 0; n < 10; n++) {
-              const angle = n * Math.PI / 5;
-              particles.push({
-                x: target.x, y: target.y, vx: Math.cos(angle) * 110,
-                vy: Math.sin(angle) * 110, life: 0.45, color: "#8fffc1"
-              });
-            }
+            spawnBurst(target.x, target.y, 10, "#8fffc1", 110, 0.45);
+            playTone(640, 1040, 0.12, "triangle", 0.035);
           }
         }
         objectiveProgressElement.textContent = `${objectiveCount()}/${objectiveTotal()}`;
@@ -959,8 +1074,11 @@
       function drawPlayer() {
         const glowColor = attachedWall ? "#8fffc1" : player.polarity > 0 ? "#50dff2" : "#ff63c8";
         const runningFrame = player.grounded ? Math.sin(player.runTime) * 4 : 0;
+        const isMoving = player.grounded && player.moveInput !== 0;
+        const bodyBob = isMoving ? Math.sin(player.runTime * 2) * 1.2 : 0;
         context.save();
-        context.translate(player.x, player.y);
+        context.translate(player.x, player.y + bodyBob);
+        if (isMoving) context.rotate(Math.sin(player.runTime) * 0.035);
         context.scale(player.facing, player.polarity);
 
         if (player.grounded) {
@@ -977,6 +1095,15 @@
         context.beginPath();
         context.ellipse(0, 0, 17 + Math.sin(elapsed * 8) * 1.5, 21, 0, 0, Math.PI * 2);
         context.stroke();
+        if (attachedWall || attachmentFlash > 0) {
+          context.globalAlpha = attachedWall ? 0.85 : attachmentFlash / 0.3;
+          context.strokeStyle = "#baffda";
+          context.lineWidth = 1.5;
+          context.beginPath();
+          context.arc(0, 0, 25 + Math.sin(elapsed * 16) * 2, 0, Math.PI * 2);
+          context.stroke();
+          context.globalAlpha = 1;
+        }
         context.shadowBlur = 0;
 
         context.strokeStyle = "#18283b";
@@ -1258,7 +1385,7 @@
           context.globalAlpha = Math.max(0, particle.life / 0.4);
           context.fillStyle = particle.color;
           context.beginPath();
-          context.arc(particle.x, particle.y, 2.5, 0, Math.PI * 2);
+          context.arc(particle.x, particle.y, particle.radius || 2.5, 0, Math.PI * 2);
           context.fill();
         }
         context.globalAlpha = 1;
