@@ -215,14 +215,14 @@
         <div class="overlay-card">
           <p class="overlay-kicker" id="overlay-kicker">Magnetic platformer</p>
           <h2 id="overlay-title">Ready to climb?</h2>
-          <p id="overlay-copy">Jump between platforms, then move into a striped wall to magnetically stick and climb. Jump or flip polarity to detach, and collect every shard.</p>
+          <p id="overlay-copy">Move into striped walls to stick and climb. Flip gravity to attach to the marked ceiling and move upside down. Jump or repulse to detach.</p>
           <button id="start-button" type="button">Start game</button>
         </div>
       </div>
     </section>
 
     <footer class="bottom-bar">
-      <span><strong>← →</strong> Move &nbsp; <strong>↑ / ↓</strong> Climb when stuck &nbsp; <strong>W</strong> Jump &nbsp; <strong>SPACE</strong> Repulse</span>
+      <span><strong>← →</strong> Move &nbsp; <strong>↑ / ↓</strong> Climb walls &nbsp; <strong>W</strong> Jump &nbsp; <strong>SPACE</strong> Flip / repulse</span>
       <span>Move into a striped wall to stick.</span>
     </footer>
     <div class="touch-controls" aria-label="Touch controls">
@@ -282,6 +282,7 @@
       let shardCount = 0;
       let jumpPressed = false;
       let attachedWall = null;
+      let attachedType = null;
       let attachedSide = 0;
       let lastTime = 0;
       let best = Number(localStorage.getItem("magnetic-drift-best") || 0);
@@ -309,6 +310,7 @@
         player.facing = 1;
         player.runTime = 0;
         attachedWall = null;
+        attachedType = null;
         attachedSide = 0;
         shards = shardSpots.map((shard) => ({ ...shard, radius: 8, phase: Math.random() * 6 }));
         particles.length = 0;
@@ -357,8 +359,10 @@
       function flipPolarity() {
         if (!running) return;
         if (attachedWall) {
-          player.x += attachedSide * 3;
+          if (attachedType === "wall") player.x += attachedSide * 3;
+          else player.y += 3;
           attachedWall = null;
+          attachedType = null;
           attachedSide = 0;
           player.grounded = false;
         }
@@ -374,8 +378,10 @@
 
       function jump() {
         if (running && attachedWall) {
-          player.x += attachedSide * 3;
+          if (attachedType === "wall") player.x += attachedSide * 3;
+          else player.y += 3;
           attachedWall = null;
+          attachedType = null;
           attachedSide = 0;
           player.vy = -player.polarity * 460;
           player.grounded = false;
@@ -417,14 +423,28 @@
         player.runTime += Math.abs(horizontalInput) * dt * (player.grounded ? 13 : 4);
 
         if (attachedWall) {
-          if (horizontalInput * attachedSide > 0) {
-            attachedWall = null;
-            attachedSide = 0;
-            player.grounded = false;
+          if (attachedType === "wall") {
+            if (horizontalInput * attachedSide > 0) {
+              attachedWall = null;
+              attachedType = null;
+              attachedSide = 0;
+              player.grounded = false;
+            } else {
+              player.x = attachedSide < 0
+                ? attachedWall.x - player.halfWidth
+                : attachedWall.x + attachedWall.w + player.halfWidth;
+            }
           } else {
-            player.x = attachedSide < 0
-              ? attachedWall.x - player.halfWidth
-              : attachedWall.x + attachedWall.w + player.halfWidth;
+            const previousX = player.x;
+            player.x += horizontalInput * 260 * dt;
+            player.x = Math.max(player.halfWidth + 3, Math.min(width - player.halfWidth - 3, player.x));
+            for (const solid of solids) {
+              if (solid !== attachedWall && overlapsRect(playerBounds(), solid)) {
+                player.x = horizontalInput > 0 ? solid.x - player.halfWidth : solid.x + solid.w + player.halfWidth;
+                if (horizontalInput === 0) player.x = previousX;
+              }
+            }
+            player.y = attachedWall.y + attachedWall.h + player.halfHeight;
           }
         }
 
@@ -444,6 +464,7 @@
             const side = previousX < wall.x ? -1 : 1;
             if (horizontalInput * -side > 0) {
               attachedWall = wall;
+              attachedType = "wall";
               attachedSide = side;
               player.x = side < 0 ? wall.x - player.halfWidth : wall.x + wall.w + player.halfWidth;
               player.vy = 0;
@@ -455,9 +476,15 @@
 
         const previousY = player.y;
         if (attachedWall) {
-          player.grounded = false;
-          player.vy = 0;
-          player.y += verticalInput * 190 * dt;
+          if (attachedType === "wall") {
+            player.grounded = false;
+            player.vy = 0;
+            player.y += verticalInput * 190 * dt;
+          } else {
+            player.grounded = true;
+            player.vy = 0;
+            player.y = attachedWall.y + attachedWall.h + player.halfHeight;
+          }
         } else {
           player.grounded = false;
           player.vy += player.polarity * 1050 * dt;
@@ -472,14 +499,23 @@
             if (player.polarity > 0) player.grounded = true;
           } else if (previousY >= solid.y + solid.h) {
             player.y = solid.y + solid.h + player.halfHeight;
-            if (player.polarity < 0) player.grounded = true;
+            if (player.polarity < 0) {
+              player.grounded = true;
+              if (solid.kind === "ceiling") {
+                attachedWall = solid;
+                attachedType = "ceiling";
+                attachedSide = 0;
+                player.vy = 0;
+              }
+            }
           } else {
             player.y = previousY;
           }
           if (!attachedWall) player.vy = 0;
         }
-        if (attachedWall && !overlapsRect(playerBounds(), attachedWall)) {
+        if (attachedWall && attachedType === "wall" && !overlapsRect(playerBounds(), attachedWall)) {
           attachedWall = null;
+          attachedType = null;
           attachedSide = 0;
         }
 
@@ -557,6 +593,21 @@
             for (let x = 14; x < width; x += 34) {
               context.fillRect(x, solid.y + 10, 15, 2);
               context.fillRect(x + 5, solid.y + 18, 5, 2);
+            }
+            if (solid.kind === "ceiling") {
+              context.fillStyle = attachedWall === solid ? "#8fffc1" : "#e4b451";
+              for (let x = 320; x < width; x += 42) {
+                context.fillRect(x, solid.y + 25, 20, 4);
+              }
+              if (attachedWall === solid) {
+                context.save();
+                context.shadowBlur = 12;
+                context.shadowColor = "#8fffc1";
+                context.strokeStyle = "#8fffc1";
+                context.lineWidth = 2;
+                context.strokeRect(1, 1, width - 2, solid.h - 2);
+                context.restore();
+              }
             }
             context.fillStyle = "#91a9bc";
             context.font = "700 9px system-ui, sans-serif";
@@ -773,7 +824,7 @@
           event.preventDefault();
           if (action === "flip") flipPolarity();
           else if (action === "jump") {
-            if (attachedWall) pointerVertical = -1;
+            if (attachedWall && attachedType === "wall") pointerVertical = -1;
             else jumpPressed = true;
           } else if (action === "down") pointerVertical = 1;
           else pointerDirection = action === "left" ? -1 : 1;
