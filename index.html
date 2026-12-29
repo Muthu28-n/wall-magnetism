@@ -199,13 +199,13 @@
   <main class="game-shell">
     <header class="topbar">
       <div>
-        <p class="eyebrow">Level 1 · Magnetic tutorial</p>
+        <p class="eyebrow" id="level-label">Level 1 · Magnetic tutorial</p>
         <h1>Magnetic Drift</h1>
       </div>
       <div class="stats" aria-label="Game statistics">
         <div class="stat"><span class="stat-label">SCORE</span><span class="stat-value" id="score">0000</span></div>
         <div class="stat"><span class="stat-label">BEST</span><span class="stat-value" id="best">0000</span></div>
-        <div class="stat"><span class="stat-label">SHARDS</span><span class="stat-value" id="shards">0</span></div>
+        <div class="stat"><span class="stat-label" id="objective-label">SHARDS</span><span class="stat-value" id="shards">0</span></div>
       </div>
     </header>
 
@@ -247,6 +247,8 @@
       const overlayTitle = document.getElementById("overlay-title");
       const overlayCopy = document.getElementById("overlay-copy");
       const overlayKicker = document.getElementById("overlay-kicker");
+      const levelLabelElement = document.getElementById("level-label");
+      const objectiveLabelElement = document.getElementById("objective-label");
       const width = 960;
       const height = 540;
       const player = {
@@ -254,28 +256,62 @@
         vy: 0, grounded: false, facing: 1, runTime: 0
       };
       const keys = new Set();
-      const solids = [
-        { x: 0, y: 0, w: width, h: 30, kind: "ceiling" },
-        { x: 0, y: 510, w: width, h: 30, kind: "floor" },
-        { x: 750, y: 420, w: 130, h: 18, kind: "platform" }
+      const levels = [
+        {
+          label: "Level 1 · Magnetic tutorial",
+          solids: [
+            { x: 0, y: 0, w: width, h: 30, kind: "ceiling" },
+            { x: 0, y: 510, w: width, h: 30, kind: "floor" },
+            { x: 750, y: 420, w: 130, h: 18, kind: "platform" }
+          ],
+          markedWalls: [{ x: 310, y: 70, w: 26, h: 440 }],
+          hazards: [
+            { x: 458, y: 30, w: 78, h: 76, edge: "ceiling" },
+            { x: 585, y: 470, w: 72, h: 40, edge: "floor" }
+          ],
+          goal: { x: 880, y: 420, w: 56, h: 90 },
+          shards: [{ x: 220, y: 475 }, { x: 420, y: 75 }, { x: 810, y: 475 }],
+          targets: []
+        },
+        {
+          label: "Level 2 · Dual magnetic targets",
+          solids: [
+            { x: 0, y: 0, w: width, h: 30, kind: "ceiling" },
+            { x: 0, y: 510, w: width, h: 30, kind: "floor" },
+            { x: 375, y: 355, w: 110, h: 18, kind: "platform" },
+            { x: 845, y: 465, w: 38, h: 45, kind: "crate" }
+          ],
+          markedWalls: [
+            { x: 260, y: 70, w: 26, h: 440 },
+            { x: 510, y: 70, w: 26, h: 440 }
+          ],
+          hazards: [
+            { x: 600, y: 30, w: 82, h: 76, edge: "ceiling" },
+            { x: 610, y: 470, w: 76, h: 40, edge: "floor" }
+          ],
+          goal: { x: 890, y: 420, w: 50, h: 90 },
+          shards: [],
+          targets: [
+            { x: 420, y: 75, radius: 14, label: "A" },
+            { x: 790, y: 475, radius: 14, label: "B" }
+          ]
+        }
       ];
-      const markedWalls = [
-        { x: 310, y: 70, w: 26, h: 440 }
-      ];
-      const collisionSurfaces = solids.concat(markedWalls);
-      const hazards = [
-        { x: 458, y: 30, w: 78, h: 76, edge: "ceiling" },
-        { x: 585, y: 470, w: 72, h: 40, edge: "floor" }
-      ];
-      const goal = { x: 880, y: 420, w: 56, h: 90 };
-      const shardSpots = [
-        { x: 220, y: 475 }, { x: 420, y: 75 }, { x: 810, y: 475 }
-      ];
+      let levelIndex = 0;
+      let solids = levels[levelIndex].solids;
+      let markedWalls = levels[levelIndex].markedWalls;
+      let collisionSurfaces = solids.concat(markedWalls);
+      let hazards = levels[levelIndex].hazards;
+      let goal = levels[levelIndex].goal;
+      let shardSpots = levels[levelIndex].shards;
+      let targetSpots = levels[levelIndex].targets;
       let shards = [];
+      let targets = [];
       const particles = [];
       let running = false;
       let paused = false;
       let gameOver = false;
+      let nextLevelPending = false;
       let elapsed = 0;
       let shardCount = 0;
       let jumpPressed = false;
@@ -301,6 +337,40 @@
         context.setTransform(scale, 0, 0, scale, 0, 0);
       }
 
+      function loadLevel(index) {
+        levelIndex = index;
+        const level = levels[index];
+        solids = level.solids;
+        markedWalls = level.markedWalls;
+        collisionSurfaces = solids.concat(markedWalls);
+        hazards = level.hazards;
+        goal = level.goal;
+        shardSpots = level.shards;
+        targetSpots = level.targets;
+        levelLabelElement.textContent = level.label;
+        objectiveLabelElement.textContent = targetSpots.length > 0 ? "TARGETS" : "SHARDS";
+        canvas.setAttribute(
+          "aria-label",
+          index === 0
+            ? "Level 1 magnetic platformer with spike hazards and a locked exit"
+            : "Level 2 magnetic platformer with two simultaneous targets, multiple magnetic walls, and spike hazards"
+        );
+      }
+
+      function objectiveCount() {
+        return targetSpots.length > 0
+          ? targets.filter((target) => target.active).length
+          : shardCount;
+      }
+
+      function objectiveTotal() {
+        return targetSpots.length > 0 ? targetSpots.length : shardSpots.length;
+      }
+
+      function objectivesComplete() {
+        return objectiveTotal() > 0 && objectiveCount() === objectiveTotal();
+      }
+
       function resetGame() {
         player.x = 75;
         player.y = 480;
@@ -315,6 +385,7 @@
         attachedType = null;
         attachedSide = 0;
         shards = shardSpots.map((shard) => ({ ...shard, radius: 8, phase: Math.random() * 6 }));
+        targets = targetSpots.map((target) => ({ ...target, phase: Math.random() * 6, active: false }));
         particles.length = 0;
         elapsed = 0;
         shardCount = 0;
@@ -334,6 +405,14 @@
         requestAnimationFrame(loop);
       }
 
+      function startSelectedLevel() {
+        if (nextLevelPending) {
+          loadLevel(1);
+          nextLevelPending = false;
+        }
+        beginGame();
+      }
+
       function resumeGame() {
         paused = false;
         running = true;
@@ -346,18 +425,29 @@
         running = false;
         paused = false;
         gameOver = true;
-        const score = Math.floor(elapsed * 10 + shardCount * 100);
+        const score = Math.floor(elapsed * 10 + objectiveCount() * 100);
         if (score > best) {
           best = score;
           localStorage.setItem("magnetic-drift-best", String(best));
           bestElement.textContent = String(best).padStart(4, "0");
         }
         overlayKicker.textContent = cleared ? "Level complete" : "Run interrupted";
-        overlayTitle.textContent = cleared ? "Level 1 clear!" : "Spike contact";
-        overlayCopy.textContent = cleared
-          ? `You reached the exit with all shards and scored ${score}. Ready for another run?`
-          : `You scored ${score}. Watch the fixed spike bands and try the route again.`;
-        startButton.textContent = cleared ? "Play again" : "Retry level";
+        if (cleared && levelIndex === 0) {
+          overlayTitle.textContent = "Level 1 clear!";
+          overlayCopy.textContent = `You reached the exit with all shards and scored ${score}. Level 2 has two magnetic targets active at once.`;
+          startButton.textContent = "Start Level 2";
+          nextLevelPending = true;
+        } else if (cleared) {
+          overlayTitle.textContent = "Level 2 clear!";
+          overlayCopy.textContent = `You reached the exit with both targets and scored ${score}.`;
+          startButton.textContent = "Replay Level 2";
+          nextLevelPending = false;
+        } else {
+          overlayTitle.textContent = "Spike contact";
+          overlayCopy.textContent = `You scored ${score}. Watch the fixed spike bands and try the route again.`;
+          startButton.textContent = `Retry Level ${levelIndex + 1}`;
+          nextLevelPending = false;
+        }
         overlay.classList.remove("hidden");
       }
 
@@ -635,7 +725,28 @@
             shards.splice(i, 1);
           }
         }
-        if (shardCount === shardSpots.length && overlapsRect(playerBounds(), goal)) {
+        for (const target of targets) {
+          target.phase += dt * 3;
+          if (target.active) continue;
+          const targetBounds = {
+            x: target.x - target.radius,
+            y: target.y - target.radius,
+            w: target.radius * 2,
+            h: target.radius * 2
+          };
+          if (overlapsRect(playerBounds(), targetBounds)) {
+            target.active = true;
+            for (let n = 0; n < 10; n++) {
+              const angle = n * Math.PI / 5;
+              particles.push({
+                x: target.x, y: target.y, vx: Math.cos(angle) * 110,
+                vy: Math.sin(angle) * 110, life: 0.45, color: "#8fffc1"
+              });
+            }
+          }
+        }
+        shardsElement.textContent = String(objectiveCount());
+        if (objectivesComplete() && overlapsRect(playerBounds(), goal)) {
           endGame(true);
           return;
         }
@@ -647,7 +758,7 @@
           particle.life -= dt;
           if (particle.life <= 0) particles.splice(i, 1);
         }
-        scoreElement.textContent = String(Math.floor(elapsed * 10 + shardCount * 100)).padStart(4, "0");
+        scoreElement.textContent = String(Math.floor(elapsed * 10 + objectiveCount() * 100)).padStart(4, "0");
       }
 
       function drawBackground() {
@@ -909,9 +1020,9 @@
       }
 
       function drawGoal() {
-        const unlocked = shardCount === shardSpots.length;
+        const unlocked = objectivesComplete();
         const color = unlocked ? "#8fffc1" : "#ffc857";
-        const remaining = shardSpots.length - shardCount;
+        const remaining = objectiveTotal() - objectiveCount();
         context.save();
         context.shadowColor = color;
         context.shadowBlur = 10 + Math.sin(elapsed * 4) * 3;
@@ -937,7 +1048,73 @@
         context.restore();
       }
 
+      function drawTargets() {
+        for (const target of targets) {
+          const color = target.active ? "#8fffc1" : target.label === "A" ? "#65eaff" : "#ff83d2";
+          const pulse = 1 + Math.sin(target.phase) * 0.12;
+          context.save();
+          context.translate(target.x, target.y);
+          context.shadowColor = color;
+          context.shadowBlur = target.active ? 18 : 12;
+          context.strokeStyle = color;
+          context.lineWidth = 2;
+          context.setLineDash(target.active ? [] : [4, 4]);
+          context.beginPath();
+          context.arc(0, 0, (target.radius + 9) * pulse, 0, Math.PI * 2);
+          context.stroke();
+          context.setLineDash([]);
+          context.fillStyle = target.active ? "rgba(143, 255, 193, .9)" : "rgba(14, 31, 48, .92)";
+          context.beginPath();
+          context.arc(0, 0, target.radius * pulse, 0, Math.PI * 2);
+          context.fill();
+          context.strokeStyle = color;
+          context.beginPath();
+          context.moveTo(-20, 0);
+          context.lineTo(20, 0);
+          context.moveTo(0, -20);
+          context.lineTo(0, 20);
+          context.stroke();
+          context.fillStyle = target.active ? "#092017" : color;
+          context.font = "900 10px system-ui, sans-serif";
+          context.textAlign = "center";
+          context.fillText(target.active ? "✓" : target.label, 0, 4);
+          context.fillStyle = color;
+          context.font = "800 8px system-ui, sans-serif";
+          context.fillText(`TARGET ${target.label}`, 0, -target.radius - 16);
+          context.restore();
+        }
+      }
+
       function drawTutorial() {
+        if (levelIndex === 1) {
+          const count = objectiveCount();
+          const content = count === 0
+            ? ["LEVEL 2 / DUAL TARGETS", "A: ceiling rail  ·  B: far floor.", "Both targets are active at once."]
+            : count === 1
+              ? ["ONE TARGET SECURED", "The other beacon is still active.", "Use the second wall to change lanes."]
+              : ["BOTH TARGETS LINKED", "Now reach the exit gate.", "Jump the crate on the final approach."];
+          const accent = count === 2 ? "#8fffc1" : "#65eaff";
+          context.save();
+          context.fillStyle = "rgba(7, 15, 27, .88)";
+          context.strokeStyle = accent;
+          context.lineWidth = 1;
+          context.beginPath();
+          context.roundRect(18, 44, 278, 72, 9);
+          context.fill();
+          context.stroke();
+          context.fillStyle = accent;
+          context.font = "800 9px system-ui, sans-serif";
+          context.textAlign = "left";
+          context.fillText(content[0], 31, 62);
+          context.fillStyle = "#dce9f5";
+          context.font = "600 10px system-ui, sans-serif";
+          context.fillText(content[1], 31, 82);
+          context.fillStyle = "#91a4ba";
+          context.fillText(content[2], 31, 100);
+          context.restore();
+          return;
+        }
+
         const content = [
           ["STEP 1 / 2  ·  WALL MAGNETISM", "E on; move into the striped wall.", "Hold ↑ / ↓ to climb."],
           ["STEP 2 / 2  ·  CEILING MAGNETISM", "Move ← / → above the first spikes.", "SPACE drops; W clears floor spikes."],
@@ -971,6 +1148,7 @@
         drawHazards();
         drawGoal();
         drawTutorial();
+        drawTargets();
 
         for (const shard of shards) {
           const pulse = 1 + Math.sin(shard.phase) * 0.16;
@@ -1008,7 +1186,7 @@
 
       startButton.addEventListener("click", () => {
         if (paused) resumeGame();
-        else beginGame();
+        else startSelectedLevel();
       });
       window.addEventListener("resize", resizeCanvas);
       window.addEventListener("keydown", (event) => {
@@ -1016,7 +1194,7 @@
         if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", " "].includes(key)) event.preventDefault();
         if (key === " " && !event.repeat) {
           if (running) flipPolarity();
-          else if (gameOver) beginGame();
+          else if (gameOver) startSelectedLevel();
         }
         if (key === "e" && !event.repeat) toggleMagnet();
         if ((key === "w" || (key === "ArrowUp" && !attachedWall)) && !event.repeat) jumpPressed = true;
