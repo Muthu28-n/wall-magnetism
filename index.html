@@ -199,7 +199,7 @@
   <main class="game-shell">
     <header class="topbar">
       <div>
-        <p class="eyebrow">A magnetic arcade game</p>
+        <p class="eyebrow">Level 1 · Magnetic tutorial</p>
         <h1>Magnetic Drift</h1>
       </div>
       <div class="stats" aria-label="Game statistics">
@@ -215,7 +215,7 @@
         <div class="overlay-card">
           <p class="overlay-kicker" id="overlay-kicker">Magnetic platformer</p>
           <h2 id="overlay-title">Ready to climb?</h2>
-          <p id="overlay-copy">Press E to toggle magnetism. Move into striped walls to stick and climb; flip gravity with Space to attach to the ceiling and move upside down.</p>
+          <p id="overlay-copy">Learn the magnetic route in two steps: stick to the striped wall, then climb onto the ceiling and move upside down.</p>
           <button id="start-button" type="button">Start game</button>
         </div>
       </div>
@@ -257,23 +257,14 @@
       const solids = [
         { x: 0, y: 0, w: width, h: 30, kind: "ceiling" },
         { x: 0, y: 510, w: width, h: 30, kind: "floor" },
-        { x: 90, y: 410, w: 155, h: 18, kind: "platform" },
-        { x: 365, y: 355, w: 145, h: 18, kind: "platform" },
-        { x: 610, y: 425, w: 155, h: 18, kind: "platform" },
-        { x: 155, y: 260, w: 135, h: 18, kind: "platform" },
-        { x: 505, y: 235, w: 145, h: 18, kind: "platform" },
-        { x: 785, y: 320, w: 115, h: 18, kind: "platform" },
-        { x: 340, y: 465, w: 42, h: 45, kind: "crate" },
-        { x: 825, y: 465, w: 48, h: 45, kind: "crate" }
+        { x: 750, y: 420, w: 130, h: 18, kind: "platform" }
       ];
       const markedWalls = [
-        { x: 310, y: 30, w: 26, h: 480 },
-        { x: 670, y: 45, w: 26, h: 320 }
+        { x: 310, y: 30, w: 26, h: 480 }
       ];
       const collisionSurfaces = solids.concat(markedWalls);
       const shardSpots = [
-        { x: 165, y: 382 }, { x: 425, y: 325 }, { x: 570, y: 205 },
-        { x: 835, y: 290 }, { x: 735, y: 395 }, { x: 215, y: 235 }
+        { x: 220, y: 475 }, { x: 490, y: 75 }, { x: 810, y: 400 }
       ];
       let shards = [];
       const particles = [];
@@ -283,6 +274,7 @@
       let elapsed = 0;
       let shardCount = 0;
       let jumpPressed = false;
+      let tutorialStep = 0;
       let magnetEnabled = true;
       let attachedWall = null;
       let attachedType = null;
@@ -322,6 +314,7 @@
         elapsed = 0;
         shardCount = 0;
         jumpPressed = false;
+        tutorialStep = 0;
         scoreElement.textContent = "0000";
         shardsElement.textContent = "0";
         gameOver = false;
@@ -609,6 +602,8 @@
           attachedType = null;
           attachedSide = 0;
         }
+        if (attachedType === "wall") tutorialStep = Math.max(tutorialStep, 1);
+        if (attachedType === "ceiling") tutorialStep = 2;
 
         for (let i = shards.length - 1; i >= 0; i--) {
           const shard = shards[i];
@@ -869,10 +864,38 @@
         }
       }
 
+      function drawTutorial() {
+        const content = [
+          ["STEP 1 / 2  ·  WALL MAGNETISM", "Move into the striped wall.", "Hold ↑ / ↓ to climb."],
+          ["STEP 2 / 2  ·  CEILING MAGNETISM", "Keep climbing around the corner.", "← / → move upside down."],
+          ["MAGNETIC ROUTE COMPLETE", "Floor → wall → ceiling", "SPACE switches polarity."]
+        ][tutorialStep];
+        const accent = tutorialStep === 0 ? "#ffc857" : tutorialStep === 1 ? "#70e7ef" : "#8fffc1";
+        context.save();
+        context.fillStyle = "rgba(7, 15, 27, .88)";
+        context.strokeStyle = accent;
+        context.lineWidth = 1;
+        context.beginPath();
+        context.roundRect(18, 44, 278, 72, 9);
+        context.fill();
+        context.stroke();
+        context.fillStyle = accent;
+        context.font = "800 9px system-ui, sans-serif";
+        context.textAlign = "left";
+        context.fillText(content[0], 31, 62);
+        context.fillStyle = "#dce9f5";
+        context.font = "600 10px system-ui, sans-serif";
+        context.fillText(content[1], 31, 82);
+        context.fillStyle = "#91a4ba";
+        context.fillText(content[2], 31, 100);
+        context.restore();
+      }
+
       function draw() {
         context.clearRect(0, 0, width, height);
         drawBackground();
         drawLevel();
+        drawTutorial();
 
         for (const shard of shards) {
           const pulse = 1 + Math.sin(shard.phase) * 0.16;
