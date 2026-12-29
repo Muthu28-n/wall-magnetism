@@ -250,7 +250,7 @@
       const width = 960;
       const height = 540;
       const player = {
-        x: 75, y: 480, halfWidth: 10, halfHeight: 13, polarity: 1,
+        x: 75, y: 480, halfWidth: 15, halfHeight: 20, polarity: 1,
         vy: 0, grounded: false, facing: 1, runTime: 0
       };
       const keys = new Set();
@@ -270,6 +270,7 @@
         { x: 310, y: 30, w: 26, h: 480 },
         { x: 670, y: 45, w: 26, h: 320 }
       ];
+      const collisionSurfaces = solids.concat(markedWalls);
       const shardSpots = [
         { x: 165, y: 382 }, { x: 425, y: 325 }, { x: 570, y: 205 },
         { x: 835, y: 290 }, { x: 735, y: 395 }, { x: 215, y: 235 }
@@ -508,11 +509,9 @@
                 attachedWall = wall;
                 attachedType = "wall";
                 attachedSide = side;
-                player.x = side < 0 ? wall.x - player.halfWidth : wall.x + wall.w + player.halfWidth;
                 player.vy = 0;
-              } else {
-                player.x = previousX;
               }
+              player.x = side < 0 ? wall.x - player.halfWidth : wall.x + wall.w + player.halfWidth;
             }
             if (attachedType === "ceiling") {
               player.y = attachedWall.y + attachedWall.h + player.halfHeight;
@@ -538,11 +537,9 @@
               attachedWall = wall;
               attachedType = "wall";
               attachedSide = side;
-              player.x = side < 0 ? wall.x - player.halfWidth : wall.x + wall.w + player.halfWidth;
               player.vy = 0;
-            } else {
-              player.x = previousX;
             }
+            player.x = side < 0 ? wall.x - player.halfWidth : wall.x + wall.w + player.halfWidth;
           }
         }
 
@@ -563,42 +560,49 @@
           player.vy = Math.max(-620, Math.min(620, player.vy));
           player.y += player.vy * dt;
         }
-        for (const solid of solids) {
-          if (!overlapsRect(playerBounds(), solid)) continue;
+        const previousTop = previousY - player.halfHeight;
+        const previousBottom = previousY + player.halfHeight;
+        for (const surface of collisionSurfaces) {
+          const bounds = playerBounds();
+          const overlapsX = bounds.right > surface.x && bounds.left < surface.x + surface.w;
+          if (!overlapsX) continue;
 
-          if (previousY <= solid.y) {
-            player.y = solid.y - player.halfHeight;
+          const crossedTop = previousBottom <= surface.y + 0.1 && bounds.bottom >= surface.y;
+          const crossedBottom = previousTop >= surface.y + surface.h - 0.1 && bounds.top <= surface.y + surface.h;
+          const overlaps = overlapsRect(bounds, surface);
+          if (!crossedTop && !crossedBottom && !overlaps) continue;
+
+          if (crossedTop || (overlaps && previousY <= surface.y && player.y >= previousY)) {
+            player.y = surface.y - player.halfHeight;
+            player.vy = 0;
             if (player.polarity > 0) player.grounded = true;
-            if (attachedType === "wall" && verticalInput > 0 && solid.kind === "floor") {
+            if (attachedType === "wall" && verticalInput > 0 && surface.kind === "floor") {
               attachedWall = null;
               attachedType = null;
               attachedSide = 0;
               player.polarity = 1;
               player.grounded = true;
             }
-          } else if (previousY >= solid.y + solid.h) {
-            player.y = solid.y + solid.h + player.halfHeight;
-            if (player.polarity < 0) {
-              player.grounded = true;
-              if (magnetEnabled && solid.kind === "ceiling") {
-                attachedWall = solid;
-                attachedType = "ceiling";
-                attachedSide = 0;
-                player.vy = 0;
-              }
+          } else if (crossedBottom || (overlaps && previousY >= surface.y + surface.h && player.y <= previousY)) {
+            player.y = surface.y + surface.h + player.halfHeight;
+            player.vy = 0;
+            if (player.polarity < 0) player.grounded = true;
+            if (magnetEnabled && player.polarity < 0 && surface.kind === "ceiling") {
+              attachedWall = surface;
+              attachedType = "ceiling";
+              attachedSide = 0;
             }
-            if (magnetEnabled && attachedType === "wall" && verticalInput < 0 && solid.kind === "ceiling") {
-              attachedWall = solid;
+            if (magnetEnabled && attachedType === "wall" && verticalInput < 0 && surface.kind === "ceiling") {
+              attachedWall = surface;
               attachedType = "ceiling";
               attachedSide = 0;
               player.polarity = -1;
               player.grounded = true;
-              player.vy = 0;
             }
-          } else {
+          } else if (overlaps && previousY > surface.y && previousY < surface.y + surface.h) {
             player.y = previousY;
+            player.vy = 0;
           }
-          if (!attachedWall) player.vy = 0;
         }
         if (attachedWall && attachedType === "wall" && !touchesWallFace(playerBounds(), attachedWall, attachedSide)) {
           attachedWall = null;
