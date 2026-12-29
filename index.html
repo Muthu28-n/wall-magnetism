@@ -750,7 +750,8 @@
             w: target.radius * 2,
             h: target.radius * 2
           };
-          if (overlapsRect(playerBounds(), targetBounds)) {
+          const magneticContact = magnetEnabled && (player.grounded || attachedType === "ceiling");
+          if (magneticContact && overlapsRect(playerBounds(), targetBounds)) {
             target.active = true;
             for (let n = 0; n < 10; n++) {
               const angle = n * Math.PI / 5;
@@ -1072,6 +1073,9 @@
         const unlocked = objectivesComplete();
         const color = unlocked ? "#8fffc1" : "#ffc857";
         const remaining = objectiveTotal() - objectiveCount();
+        const objectiveName = targetSpots.length > 0
+          ? remaining === 1 ? "TARGET" : "TARGETS"
+          : remaining === 1 ? "SHARD" : "SHARDS";
         context.save();
         context.shadowColor = color;
         context.shadowBlur = 10 + Math.sin(elapsed * 4) * 3;
@@ -1091,7 +1095,7 @@
         context.fillRect(goal.x + 8, goal.y + goal.h - 9, goal.w - 16, 3);
         context.font = "800 9px system-ui, sans-serif";
         context.textAlign = "center";
-        context.fillText(unlocked ? "EXIT OPEN" : `${remaining} SHARDS`, goal.x + goal.w / 2, goal.y - 8);
+        context.fillText(unlocked ? "EXIT OPEN" : `${remaining} ${objectiveName}`, goal.x + goal.w / 2, goal.y - 8);
         context.font = "900 8px system-ui, sans-serif";
         context.fillText(unlocked ? "GO" : "LOCKED", goal.x + goal.w / 2, goal.y + goal.h / 2 + 3);
         context.restore();
@@ -1138,9 +1142,9 @@
         if (levelIndex === 1) {
           const count = objectiveCount();
           const content = count === 0
-            ? ["LEVEL 2 / DUAL TARGETS", "A: ceiling  ·  B: far floor.", "Both active; time the patrols."]
+            ? ["LEVEL 2 / DUAL TARGETS", "A: ceiling · B: far floor.", "Magnet ON + surface contact to link."]
             : count === 1
-              ? ["ONE TARGET SECURED", "The other beacon is still active.", "Use the second wall to change lanes."]
+              ? ["ONE TARGET SECURED", "Keep magnet ON for the other.", "Use the second wall to change lanes."]
               : ["BOTH TARGETS LINKED", "Now reach the exit gate.", "Time the patrols and jump the crate."];
           const accent = count === 2 ? "#8fffc1" : "#65eaff";
           context.save();
