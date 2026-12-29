@@ -215,15 +215,15 @@
         <div class="overlay-card">
           <p class="overlay-kicker" id="overlay-kicker">Magnetic platformer</p>
           <h2 id="overlay-title">Ready to climb?</h2>
-          <p id="overlay-copy">Move into striped walls to stick and climb. Flip gravity to attach to the marked ceiling and move upside down. Jump or repulse to detach.</p>
+          <p id="overlay-copy">Press E to toggle magnetism. Move into striped walls to stick and climb; flip gravity with Space to attach to the ceiling and move upside down.</p>
           <button id="start-button" type="button">Start game</button>
         </div>
       </div>
     </section>
 
     <footer class="bottom-bar">
-      <span><strong>← →</strong> Move &nbsp; <strong>↑ / ↓</strong> Climb walls &nbsp; <strong>W</strong> Jump &nbsp; <strong>SPACE</strong> Flip / repulse</span>
-      <span>Move into a striped wall to stick.</span>
+      <span><strong>A/D or ←/→</strong> Move &nbsp; <strong>W / ↑</strong> Jump &nbsp; <strong>↑/↓</strong> Climb walls &nbsp; <strong>SPACE</strong> Switch / repulse</span>
+      <span><strong>E</strong> Magnet <span id="magnet-state">ON</span></span>
     </footer>
     <div class="touch-controls" aria-label="Touch controls">
       <button type="button" data-action="left" aria-label="Move left">←</button>
@@ -243,6 +243,7 @@
       const scoreElement = document.getElementById("score");
       const bestElement = document.getElementById("best");
       const shardsElement = document.getElementById("shards");
+      const magnetStateElement = document.getElementById("magnet-state");
       const overlayTitle = document.getElementById("overlay-title");
       const overlayCopy = document.getElementById("overlay-copy");
       const overlayKicker = document.getElementById("overlay-kicker");
@@ -281,6 +282,7 @@
       let elapsed = 0;
       let shardCount = 0;
       let jumpPressed = false;
+      let magnetEnabled = true;
       let attachedWall = null;
       let attachedType = null;
       let attachedSide = 0;
@@ -309,6 +311,8 @@
         player.grounded = false;
         player.facing = 1;
         player.runTime = 0;
+        magnetEnabled = true;
+        magnetStateElement.textContent = "ON";
         attachedWall = null;
         attachedType = null;
         attachedSide = 0;
@@ -373,6 +377,46 @@
             x: player.x, y: player.y, vx: Math.cos(angle) * 90,
             vy: Math.sin(angle) * 90, life: 0.32, color: player.polarity > 0 ? "#65eaff" : "#ff78cf"
           });
+        }
+      }
+
+      function toggleMagnet() {
+        if (!running) return;
+        magnetEnabled = !magnetEnabled;
+        magnetStateElement.textContent = magnetEnabled ? "ON" : "OFF";
+        if (!magnetEnabled && attachedWall) {
+          if (attachedType === "wall") player.x += attachedSide * 3;
+          else player.y += 3;
+          player.polarity = 1;
+          attachedWall = null;
+          attachedType = null;
+          attachedSide = 0;
+          player.grounded = false;
+          return;
+        }
+        if (!magnetEnabled) return;
+
+        const bounds = playerBounds();
+        for (const wall of markedWalls) {
+          if (bounds.bottom <= wall.y || bounds.top >= wall.y + wall.h) continue;
+          if (Math.abs(bounds.right - wall.x) < 0.1) {
+            attachedWall = wall;
+            attachedType = "wall";
+            attachedSide = -1;
+            return;
+          }
+          if (Math.abs(bounds.left - wall.x - wall.w) < 0.1) {
+            attachedWall = wall;
+            attachedType = "wall";
+            attachedSide = 1;
+            return;
+          }
+        }
+        const ceiling = solids[0];
+        if (player.polarity < 0 && Math.abs(bounds.top - ceiling.h) < 0.1) {
+          attachedWall = ceiling;
+          attachedType = "ceiling";
+          attachedSide = 0;
         }
       }
 
@@ -460,7 +504,7 @@
             for (const wall of markedWalls) {
               if (!overlapsRect(playerBounds(), wall)) continue;
               const side = previousX < wall.x ? -1 : 1;
-              if (horizontalInput * -side > 0) {
+              if (magnetEnabled && horizontalInput * -side > 0) {
                 attachedWall = wall;
                 attachedType = "wall";
                 attachedSide = side;
@@ -490,7 +534,7 @@
           for (const wall of markedWalls) {
             if (!overlapsRect(playerBounds(), wall)) continue;
             const side = previousX < wall.x ? -1 : 1;
-            if (horizontalInput * -side > 0) {
+            if (magnetEnabled && horizontalInput * -side > 0) {
               attachedWall = wall;
               attachedType = "wall";
               attachedSide = side;
@@ -536,14 +580,14 @@
             player.y = solid.y + solid.h + player.halfHeight;
             if (player.polarity < 0) {
               player.grounded = true;
-              if (solid.kind === "ceiling") {
+              if (magnetEnabled && solid.kind === "ceiling") {
                 attachedWall = solid;
                 attachedType = "ceiling";
                 attachedSide = 0;
                 player.vy = 0;
               }
             }
-            if (attachedType === "wall" && verticalInput < 0 && solid.kind === "ceiling") {
+            if (magnetEnabled && attachedType === "wall" && verticalInput < 0 && solid.kind === "ceiling") {
               attachedWall = solid;
               attachedType = "ceiling";
               attachedSide = 0;
@@ -872,6 +916,7 @@
           if (running) flipPolarity();
           else if (gameOver) beginGame();
         }
+        if (key === "e" && !event.repeat) toggleMagnet();
         if ((key === "w" || (key === "ArrowUp" && !attachedWall)) && !event.repeat) jumpPressed = true;
         if (key === "Escape" && running) {
           running = false;
