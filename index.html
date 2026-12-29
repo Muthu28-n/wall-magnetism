@@ -180,17 +180,18 @@
         margin-top: 16px;
       }
       .touch-controls button {
-        min-width: 76px;
-        padding: 12px 16px;
+        min-width: 44px;
+        padding: 12px 10px;
         border-color: #31465c;
         color: #d7edff;
         background: #121f30;
       }
       .touch-controls button[data-action="flip"] {
-        min-width: 118px;
+        min-width: 54px;
         border-color: #397c82;
         color: #8bf2ec;
       }
+      .touch-controls button[data-action="jump"] { min-width: 62px; }
     }
   </style>
 </head>
@@ -209,25 +210,26 @@
     </header>
 
     <section class="game-frame" aria-label="Magnetic Drift game">
-      <canvas id="game" aria-label="Platform through a magnetic room with floors, ceilings, platforms, and marked hazard walls"></canvas>
+      <canvas id="game" aria-label="Platform through a magnetic room with floors, ceilings, platforms, and magnetic walls"></canvas>
       <div class="overlay" id="overlay">
         <div class="overlay-card">
           <p class="overlay-kicker" id="overlay-kicker">Magnetic platformer</p>
           <h2 id="overlay-title">Ready to climb?</h2>
-          <p id="overlay-copy">Jump between platforms and flip polarity to run along the floor or ceiling. Avoid the striped walls and collect every shard.</p>
+          <p id="overlay-copy">Jump between platforms, then move into a striped wall to magnetically stick and climb. Jump or flip polarity to detach, and collect every shard.</p>
           <button id="start-button" type="button">Start game</button>
         </div>
       </div>
     </section>
 
     <footer class="bottom-bar">
-      <span><strong>← →</strong> Move &nbsp; <strong>↑ / W</strong> Jump &nbsp; <strong>SPACE</strong> Flip gravity</span>
-      <span>Watch for striped walls.</span>
+      <span><strong>← →</strong> Move &nbsp; <strong>↑ / ↓</strong> Climb when stuck &nbsp; <strong>W</strong> Jump &nbsp; <strong>SPACE</strong> Repulse</span>
+      <span>Move into a striped wall to stick.</span>
     </footer>
     <div class="touch-controls" aria-label="Touch controls">
       <button type="button" data-action="left" aria-label="Move left">←</button>
-      <button type="button" data-action="jump" aria-label="Jump">JUMP</button>
-      <button type="button" data-action="flip" aria-label="Flip gravity">FLIP</button>
+      <button type="button" data-action="down" aria-label="Climb down">↓</button>
+      <button type="button" data-action="jump" aria-label="Jump or climb up">JUMP</button>
+      <button type="button" data-action="flip" aria-label="Repulse or flip gravity">FLIP</button>
       <button type="button" data-action="right" aria-label="Move right">→</button>
     </div>
   </main>
@@ -279,9 +281,12 @@
       let elapsed = 0;
       let shardCount = 0;
       let jumpPressed = false;
+      let attachedWall = null;
+      let attachedSide = 0;
       let lastTime = 0;
       let best = Number(localStorage.getItem("magnetic-drift-best") || 0);
       let pointerDirection = 0;
+      let pointerVertical = 0;
       let scale = 1;
 
       bestElement.textContent = String(best).padStart(4, "0");
@@ -301,6 +306,10 @@
         player.polarity = 1;
         player.vy = 0;
         player.grounded = false;
+        player.facing = 1;
+        player.runTime = 0;
+        attachedWall = null;
+        attachedSide = 0;
         shards = shardSpots.map((shard) => ({ ...shard, radius: 8, phase: Math.random() * 6 }));
         particles.length = 0;
         elapsed = 0;
@@ -339,14 +348,20 @@
           bestElement.textContent = String(best).padStart(4, "0");
         }
         overlayKicker.textContent = "Run complete";
-        overlayTitle.textContent = "Wall contact";
-        overlayCopy.textContent = `You scored ${score} and collected ${shardCount} ${shardCount === 1 ? "shard" : "shards"}. Try a different route through the room.`;
+        overlayTitle.textContent = "Room cleared!";
+        overlayCopy.textContent = `You collected every shard and scored ${score}. Ready for another run?`;
         startButton.textContent = "Play again";
         overlay.classList.remove("hidden");
       }
 
       function flipPolarity() {
         if (!running) return;
+        if (attachedWall) {
+          player.x += attachedSide * 3;
+          attachedWall = null;
+          attachedSide = 0;
+          player.grounded = false;
+        }
         player.polarity *= -1;
         for (let i = 0; i < 9; i++) {
           const angle = Math.random() * Math.PI * 2;
@@ -358,6 +373,14 @@
       }
 
       function jump() {
+        if (running && attachedWall) {
+          player.x += attachedSide * 3;
+          attachedWall = null;
+          attachedSide = 0;
+          player.vy = -player.polarity * 460;
+          player.grounded = false;
+          return;
+        }
         if (running && player.grounded) {
           player.vy = -player.polarity * 460;
           player.grounded = false;
@@ -388,23 +411,59 @@
         const horizontalInput = Math.max(-1, Math.min(1,
           (keys.has("ArrowRight") || keys.has("d") ? 1 : 0) -
           (keys.has("ArrowLeft") || keys.has("a") ? 1 : 0) + pointerDirection));
-        const previousX = player.x;
+        const verticalInput = Math.max(-1, Math.min(1,
+          (keys.has("ArrowDown") ? 1 : 0) - (keys.has("ArrowUp") ? 1 : 0) + pointerVertical));
         if (horizontalInput !== 0) player.facing = Math.sign(horizontalInput);
         player.runTime += Math.abs(horizontalInput) * dt * (player.grounded ? 13 : 4);
-        player.x += horizontalInput * 260 * dt;
-        player.x = Math.max(player.halfWidth + 3, Math.min(width - player.halfWidth - 3, player.x));
-        for (const solid of solids) {
-          if (overlapsRect(playerBounds(), solid)) {
-            player.x = horizontalInput > 0 ? solid.x - player.halfWidth : solid.x + solid.w + player.halfWidth;
-            if (horizontalInput === 0) player.x = previousX;
+
+        if (attachedWall) {
+          if (horizontalInput * attachedSide > 0) {
+            attachedWall = null;
+            attachedSide = 0;
+            player.grounded = false;
+          } else {
+            player.x = attachedSide < 0
+              ? attachedWall.x - player.halfWidth
+              : attachedWall.x + attachedWall.w + player.halfWidth;
+          }
+        }
+
+        if (!attachedWall) {
+          const previousX = player.x;
+          player.x += horizontalInput * 260 * dt;
+          player.x = Math.max(player.halfWidth + 3, Math.min(width - player.halfWidth - 3, player.x));
+          for (const solid of solids) {
+            if (overlapsRect(playerBounds(), solid)) {
+              player.x = horizontalInput > 0 ? solid.x - player.halfWidth : solid.x + solid.w + player.halfWidth;
+              if (horizontalInput === 0) player.x = previousX;
+            }
+          }
+
+          for (const wall of markedWalls) {
+            if (!overlapsRect(playerBounds(), wall)) continue;
+            const side = previousX < wall.x ? -1 : 1;
+            if (horizontalInput * -side > 0) {
+              attachedWall = wall;
+              attachedSide = side;
+              player.x = side < 0 ? wall.x - player.halfWidth : wall.x + wall.w + player.halfWidth;
+              player.vy = 0;
+            } else {
+              player.x = previousX;
+            }
           }
         }
 
         const previousY = player.y;
-        player.grounded = false;
-        player.vy += player.polarity * 1050 * dt;
-        player.vy = Math.max(-620, Math.min(620, player.vy));
-        player.y += player.vy * dt;
+        if (attachedWall) {
+          player.grounded = false;
+          player.vy = 0;
+          player.y += verticalInput * 190 * dt;
+        } else {
+          player.grounded = false;
+          player.vy += player.polarity * 1050 * dt;
+          player.vy = Math.max(-620, Math.min(620, player.vy));
+          player.y += player.vy * dt;
+        }
         for (const solid of solids) {
           if (!overlapsRect(playerBounds(), solid)) continue;
 
@@ -417,14 +476,11 @@
           } else {
             player.y = previousY;
           }
-          player.vy = 0;
+          if (!attachedWall) player.vy = 0;
         }
-
-        for (const wall of markedWalls) {
-          if (overlapsRect(playerBounds(), wall)) {
-            endGame();
-            return;
-          }
+        if (attachedWall && !overlapsRect(playerBounds(), attachedWall)) {
+          attachedWall = null;
+          attachedSide = 0;
         }
 
         for (let i = shards.length - 1; i >= 0; i--) {
@@ -442,6 +498,10 @@
             }
             shards.splice(i, 1);
           }
+        }
+        if (shardCount === shardSpots.length) {
+          endGame();
+          return;
         }
 
         for (let i = particles.length - 1; i >= 0; i--) {
@@ -538,6 +598,15 @@
             context.stroke();
           }
           context.restore();
+          if (attachedWall === wall) {
+            context.save();
+            context.shadowBlur = 14;
+            context.shadowColor = "#8fffc1";
+            context.strokeStyle = "#8fffc1";
+            context.lineWidth = 2;
+            context.strokeRect(wall.x - 2, wall.y, wall.w + 4, wall.h);
+            context.restore();
+          }
           context.strokeStyle = "#ffe09a";
           context.lineWidth = 1;
           context.strokeRect(wall.x + 1, wall.y + 1, wall.w - 2, wall.h - 2);
@@ -545,7 +614,7 @@
       }
 
       function drawPlayer() {
-        const glowColor = player.polarity > 0 ? "#50dff2" : "#ff63c8";
+        const glowColor = attachedWall ? "#8fffc1" : player.polarity > 0 ? "#50dff2" : "#ff63c8";
         const runningFrame = player.grounded ? Math.sin(player.runTime) * 4 : 0;
         context.save();
         context.translate(player.x, player.y);
@@ -622,6 +691,13 @@
         context.arc(0, 2, 3, 0, Math.PI * 2);
         context.fill();
         context.restore();
+
+        if (attachedWall) {
+          context.fillStyle = "#a9ffd0";
+          context.font = "800 8px system-ui, sans-serif";
+          context.textAlign = "center";
+          context.fillText("MAG-LOCK", player.x, player.y - player.polarity * 27);
+        }
       }
 
       function draw() {
@@ -675,7 +751,7 @@
           if (running) flipPolarity();
           else if (gameOver) beginGame();
         }
-        if ((key === "ArrowUp" || key === "w") && !event.repeat) jumpPressed = true;
+        if ((key === "w" || (key === "ArrowUp" && !attachedWall)) && !event.repeat) jumpPressed = true;
         if (key === "Escape" && running) {
           running = false;
           paused = true;
@@ -696,10 +772,16 @@
         const down = (event) => {
           event.preventDefault();
           if (action === "flip") flipPolarity();
-          else if (action === "jump") jumpPressed = true;
+          else if (action === "jump") {
+            if (attachedWall) pointerVertical = -1;
+            else jumpPressed = true;
+          } else if (action === "down") pointerVertical = 1;
           else pointerDirection = action === "left" ? -1 : 1;
         };
-        const up = () => { if (action === "left" || action === "right") pointerDirection = 0; };
+        const up = () => {
+          if (action === "left" || action === "right") pointerDirection = 0;
+          if (action === "jump" || action === "down") pointerVertical = 0;
+        };
         button.addEventListener("pointerdown", down);
         button.addEventListener("pointerup", up);
         button.addEventListener("pointercancel", up);
