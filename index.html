@@ -287,7 +287,9 @@
           ],
           hazards: [
             { x: 600, y: 30, w: 82, h: 76, edge: "ceiling" },
-            { x: 610, y: 470, w: 76, h: 40, edge: "floor" }
+            { x: 610, y: 470, w: 76, h: 40, edge: "floor" },
+            { x: 690, y: 345, w: 52, h: 28, motionAxis: "x", amplitude: 115, frequency: 1.25, phase: 0.3 },
+            { x: 790, y: 260, w: 30, h: 30, motionAxis: "y", amplitude: 112, frequency: 1.55, phase: 1.1 }
           ],
           goal: { x: 890, y: 420, w: 50, h: 90 },
           shards: [],
@@ -353,7 +355,7 @@
           "aria-label",
           index === 0
             ? "Level 1 magnetic platformer with spike hazards and a locked exit"
-            : "Level 2 magnetic platformer with two simultaneous targets, multiple magnetic walls, and spike hazards"
+            : "Level 2 magnetic platformer with two simultaneous targets, multiple magnetic walls, spike hazards, and moving patrols"
         );
       }
 
@@ -384,6 +386,11 @@
         attachedWall = null;
         attachedType = null;
         attachedSide = 0;
+        hazards = levels[levelIndex].hazards.map((hazard) => ({
+          ...hazard,
+          originX: hazard.x,
+          originY: hazard.y
+        }));
         shards = shardSpots.map((shard) => ({ ...shard, radius: 8, phase: Math.random() * 6 }));
         targets = targetSpots.map((target) => ({ ...target, phase: Math.random() * 6, active: false }));
         particles.length = 0;
@@ -443,8 +450,11 @@
           startButton.textContent = "Replay Level 2";
           nextLevelPending = false;
         } else {
-          overlayTitle.textContent = "Spike contact";
-          overlayCopy.textContent = `You scored ${score}. Watch the fixed spike bands and try the route again.`;
+          overlayTitle.textContent = levelIndex === 0 ? "Spike contact" : "Hazard contact";
+          const hazardHint = levelIndex === 0
+            ? "Watch the fixed spike bands"
+            : "Time the spikes and moving patrols";
+          overlayCopy.textContent = `You scored ${score}. ${hazardHint} and try the route again.`;
           startButton.textContent = `Retry Level ${levelIndex + 1}`;
           nextLevelPending = false;
         }
@@ -557,6 +567,12 @@
 
       function update(dt) {
         elapsed += dt;
+        for (const hazard of hazards) {
+          if (!hazard.motionAxis) continue;
+          const offset = Math.sin(elapsed * hazard.frequency + hazard.phase) * hazard.amplitude;
+          if (hazard.motionAxis === "x") hazard.x = hazard.originX + offset;
+          else hazard.y = hazard.originY + offset;
+        }
         if (jumpPressed) {
           jump();
           jumpPressed = false;
@@ -991,6 +1007,39 @@
 
       function drawHazards() {
         for (const hazard of hazards) {
+          if (hazard.motionAxis) {
+            context.save();
+            context.strokeStyle = "rgba(197, 128, 255, .3)";
+            context.lineWidth = 2;
+            context.setLineDash([6, 8]);
+            context.beginPath();
+            if (hazard.motionAxis === "x") {
+              const centerY = hazard.y + hazard.h / 2;
+              context.moveTo(hazard.originX - hazard.amplitude + hazard.w / 2, centerY);
+              context.lineTo(hazard.originX + hazard.amplitude + hazard.w / 2, centerY);
+            } else {
+              const centerX = hazard.x + hazard.w / 2;
+              context.moveTo(centerX, hazard.originY - hazard.amplitude + hazard.h / 2);
+              context.lineTo(centerX, hazard.originY + hazard.amplitude + hazard.h / 2);
+            }
+            context.stroke();
+            context.setLineDash([]);
+            context.shadowColor = "#d184ff";
+            context.shadowBlur = 14;
+            context.fillStyle = "rgba(52, 31, 76, .96)";
+            context.strokeStyle = "#d184ff";
+            context.lineWidth = 2;
+            context.beginPath();
+            context.roundRect(hazard.x, hazard.y, hazard.w, hazard.h, 7);
+            context.fill();
+            context.stroke();
+            context.fillStyle = "#f3d9ff";
+            context.fillRect(hazard.x + hazard.w / 2 - 7, hazard.y + hazard.h / 2 - 2, 14, 4);
+            context.fillRect(hazard.x + hazard.w / 2 - 2, hazard.y + hazard.h / 2 - 7, 4, 14);
+            context.restore();
+            continue;
+          }
+
           context.save();
           context.shadowColor = "#ff4f73";
           context.shadowBlur = 12;
@@ -1089,10 +1138,10 @@
         if (levelIndex === 1) {
           const count = objectiveCount();
           const content = count === 0
-            ? ["LEVEL 2 / DUAL TARGETS", "A: ceiling rail  ·  B: far floor.", "Both targets are active at once."]
+            ? ["LEVEL 2 / DUAL TARGETS", "A: ceiling  ·  B: far floor.", "Both active; time the patrols."]
             : count === 1
               ? ["ONE TARGET SECURED", "The other beacon is still active.", "Use the second wall to change lanes."]
-              : ["BOTH TARGETS LINKED", "Now reach the exit gate.", "Jump the crate on the final approach."];
+              : ["BOTH TARGETS LINKED", "Now reach the exit gate.", "Time the patrols and jump the crate."];
           const accent = count === 2 ? "#8fffc1" : "#65eaff";
           context.save();
           context.fillStyle = "rgba(7, 15, 27, .88)";
