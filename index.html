@@ -637,12 +637,34 @@
               context.fillRect(x, solid.y + 10, 15, 2);
               context.fillRect(x + 5, solid.y + 18, 5, 2);
             }
+            const active = attachedWall === solid ||
+              (solid.kind === "floor" && player.grounded && player.polarity > 0 &&
+               Math.abs(playerBounds().bottom - solid.y) < 1);
+            const pulse = 0.7 + Math.sin(elapsed * 4) * 0.18;
+            const railY = solid.kind === "floor" ? solid.y : solid.y + solid.h;
+            const railColor = active ? "#a4ffd0" : "#55dce9";
+            context.save();
+            context.shadowColor = active ? "#8fffc1" : "#50dff2";
+            context.shadowBlur = active ? 17 : 6 + pulse * 4;
+            context.strokeStyle = railColor;
+            context.lineWidth = active ? 3 : 2;
+            context.beginPath();
+            context.moveTo(0, railY);
+            context.lineTo(width, railY);
+            context.stroke();
+            context.fillStyle = railColor;
+            for (let x = 20 + (elapsed * 22) % 46; x < width; x += 46) {
+              context.beginPath();
+              context.arc(x, railY, active ? 3 : 2, 0, Math.PI * 2);
+              context.fill();
+            }
+            context.restore();
             if (solid.kind === "ceiling") {
-              context.fillStyle = attachedWall === solid ? "#8fffc1" : "#e4b451";
+              context.fillStyle = active ? "#8fffc1" : "#e4b451";
               for (let x = 320; x < width; x += 42) {
                 context.fillRect(x, solid.y + 25, 20, 4);
               }
-              if (attachedWall === solid) {
+              if (active) {
                 context.save();
                 context.shadowBlur = 12;
                 context.shadowColor = "#8fffc1";
@@ -677,6 +699,8 @@
         }
 
         for (const wall of markedWalls) {
+          const active = attachedWall === wall;
+          const pulse = 0.7 + Math.sin(elapsed * 4 + wall.y) * 0.18;
           context.fillStyle = "#283344";
           context.fillRect(wall.x, wall.y, wall.w, wall.h);
           context.save();
@@ -685,6 +709,8 @@
           context.clip();
           context.strokeStyle = "#f4b94f";
           context.lineWidth = 7;
+          context.shadowColor = active ? "#8fffc1" : "#ffc857";
+          context.shadowBlur = active ? 15 : 5 + pulse * 4;
           for (let y = wall.y - wall.w; y < wall.y + wall.h + wall.w; y += 20) {
             context.beginPath();
             context.moveTo(wall.x, y + wall.w);
@@ -692,18 +718,19 @@
             context.stroke();
           }
           context.restore();
-          if (attachedWall === wall) {
-            context.save();
-            context.shadowBlur = 14;
-            context.shadowColor = "#8fffc1";
-            context.strokeStyle = "#8fffc1";
-            context.lineWidth = 2;
-            context.strokeRect(wall.x - 2, wall.y, wall.w + 4, wall.h);
-            context.restore();
-          }
-          context.strokeStyle = "#ffe09a";
-          context.lineWidth = 1;
+          context.save();
+          context.shadowBlur = active ? 18 : 10 + pulse * 5;
+          context.shadowColor = active ? "#8fffc1" : "#50dff2";
+          context.strokeStyle = active ? "#a4ffd0" : "#70e7ef";
+          context.lineWidth = active ? 2 : 1.5;
           context.strokeRect(wall.x + 1, wall.y + 1, wall.w - 2, wall.h - 2);
+          context.fillStyle = active ? "#a4ffd0" : "#70e7ef";
+          for (let y = wall.y + 14; y < wall.y + wall.h - 8; y += 44) {
+            context.beginPath();
+            context.arc(wall.x + wall.w / 2, y, active ? 3 : 2, 0, Math.PI * 2);
+            context.fill();
+          }
+          context.restore();
         }
       }
 
