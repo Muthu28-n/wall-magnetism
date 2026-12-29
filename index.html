@@ -246,7 +246,7 @@
     </section>
 
     <footer class="bottom-bar">
-      <span><strong>A/D or ←/→</strong> Move &nbsp; <strong>W / ↑</strong> Jump &nbsp; <strong>↑/↓</strong> Climb walls &nbsp; <strong>SPACE</strong> Switch / repulse</span>
+      <span><strong>A/D or ←/→</strong> Move &nbsp; <strong>W / ↑</strong> Jump &nbsp; <strong>↑/↓</strong> Climb walls &nbsp; <strong>SPACE</strong> Switch / repulse &nbsp; <strong>R</strong> Restart level</span>
       <span><strong>E</strong> Magnet <span id="magnet-state">ON</span></span>
     </footer>
     <div class="touch-controls" aria-label="Touch controls">
@@ -358,6 +358,7 @@
       let movementEffectTimer = 0;
       let attachmentFlash = 0;
       let lastTime = 0;
+      let animationFrameId = null;
       let best = Number(localStorage.getItem("magnetic-drift-best") || 0);
       let pointerDirection = 0;
       let pointerVertical = 0;
@@ -511,8 +512,12 @@
         player.grounded = false;
         player.facing = 1;
         player.runTime = 0;
+        player.moveInput = 0;
         magnetEnabled = true;
         magnetStateElement.textContent = "ON";
+        keys.clear();
+        pointerDirection = 0;
+        pointerVertical = 0;
         attachedWall = null;
         attachedType = null;
         attachedSide = 0;
@@ -547,7 +552,7 @@
         running = true;
         overlay.classList.add("hidden");
         lastTime = performance.now();
-        requestAnimationFrame(loop);
+        scheduleLoop();
       }
 
       function startSelectedLevel() {
@@ -558,12 +563,17 @@
         beginGame();
       }
 
+      function restartCurrentLevel() {
+        nextLevelPending = false;
+        beginGame();
+      }
+
       function resumeGame() {
         paused = false;
         running = true;
         overlay.classList.add("hidden");
         lastTime = performance.now();
-        requestAnimationFrame(loop);
+        scheduleLoop();
       }
 
       function endGame(cleared) {
@@ -583,12 +593,12 @@
         overlayKicker.textContent = cleared ? "Level complete" : "Run interrupted";
         if (cleared && levelIndex === 0) {
           overlayTitle.textContent = "Level 1 clear!";
-          overlayCopy.textContent = `You reached the exit with all shards and scored ${score}. Level 2 has two magnetic targets active at once.`;
+          overlayCopy.textContent = `You reached the exit with all shards and scored ${score}. Start Level 2 to continue, or press R to replay this level.`;
           startButton.textContent = "Start Level 2";
           nextLevelPending = true;
         } else if (cleared) {
           overlayTitle.textContent = "Level 2 clear!";
-          overlayCopy.textContent = `You reached the exit with both targets and scored ${score}.`;
+          overlayCopy.textContent = `You reached the exit with both targets and scored ${score}. Press R to replay this level.`;
           startButton.textContent = "Replay Level 2";
           nextLevelPending = false;
         } else {
@@ -596,7 +606,7 @@
           const hazardHint = levelIndex === 0
             ? "Watch the fixed spike bands"
             : "Time the spikes and moving patrols";
-          overlayCopy.textContent = `You scored ${score}. ${hazardHint} and try the route again.`;
+          overlayCopy.textContent = `You scored ${score}. ${hazardHint} and try the route again, or press R to retry.`;
           startButton.textContent = `Retry Level ${levelIndex + 1}`;
           nextLevelPending = false;
         }
@@ -1393,12 +1403,18 @@
       }
 
       function loop(timestamp) {
+        animationFrameId = null;
         if (!running) return;
-        const dt = Math.min((timestamp - lastTime) / 1000, 0.033);
+        const dt = Math.max(0, Math.min((timestamp - lastTime) / 1000, 0.033));
         lastTime = timestamp;
         update(dt);
         draw();
-        if (running) requestAnimationFrame(loop);
+        if (running) animationFrameId = requestAnimationFrame(loop);
+      }
+
+      function scheduleLoop() {
+        if (animationFrameId !== null) cancelAnimationFrame(animationFrameId);
+        animationFrameId = requestAnimationFrame(loop);
       }
 
       startButton.addEventListener("click", () => {
@@ -1413,14 +1429,17 @@
           if (running) flipPolarity();
           else if (gameOver) startSelectedLevel();
         }
+        if (key === "r" && !event.repeat) restartCurrentLevel();
         if (key === "e" && !event.repeat) toggleMagnet();
         if ((key === "w" || (key === "ArrowUp" && !attachedWall)) && !event.repeat) jumpPressed = true;
         if (key === "Escape" && running) {
           running = false;
           paused = true;
+          if (animationFrameId !== null) cancelAnimationFrame(animationFrameId);
+          animationFrameId = null;
           overlayKicker.textContent = "Paused";
           overlayTitle.textContent = "Take a breath";
-          overlayCopy.textContent = "Your run is paused. Jump back in when you are ready.";
+          overlayCopy.textContent = "Your run is paused. Press R to restart this level, or resume when you are ready.";
           startButton.textContent = "Resume";
           overlay.classList.remove("hidden");
         }
