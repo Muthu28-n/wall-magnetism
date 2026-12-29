@@ -585,6 +585,7 @@
         playTone(cleared ? 520 : 120, cleared ? 1040 : 48, cleared ? 0.28 : 0.22,
           cleared ? "triangle" : "sawtooth", cleared ? 0.045 : 0.055);
         const score = Math.floor(elapsed * 10 + objectiveCount() * 100);
+        scoreElement.textContent = String(score).padStart(4, "0");
         if (score > best) {
           best = score;
           localStorage.setItem("magnetic-drift-best", String(best));
@@ -902,7 +903,6 @@
           const nearestY = Math.max(bounds.top, Math.min(shard.y, bounds.bottom));
           if (Math.hypot(shard.x - nearestX, shard.y - nearestY) < shard.radius + 3) {
             shardCount++;
-            objectiveProgressElement.textContent = `${shardCount}/${objectiveTotal()}`;
             spawnBurst(shard.x, shard.y, 8, "#ffe68a", 100, 0.4);
             playTone(560, 880, 0.09, "sine", 0.025);
             shards.splice(i, 1);
@@ -924,7 +924,10 @@
             playTone(640, 1040, 0.12, "triangle", 0.035);
           }
         }
-        objectiveProgressElement.textContent = `${objectiveCount()}/${objectiveTotal()}`;
+        const progressText = `${objectiveCount()}/${objectiveTotal()}`;
+        if (objectiveProgressElement.textContent !== progressText) {
+          objectiveProgressElement.textContent = progressText;
+        }
         if (objectivesComplete() && overlapsRect(playerBounds(), goal)) {
           endGame(true);
           return;
@@ -937,7 +940,8 @@
           particle.life -= dt;
           if (particle.life <= 0) particles.splice(i, 1);
         }
-        scoreElement.textContent = String(Math.floor(elapsed * 10 + objectiveCount() * 100)).padStart(4, "0");
+        const scoreText = String(Math.floor(elapsed * 10 + objectiveCount() * 100)).padStart(4, "0");
+        if (scoreElement.textContent !== scoreText) scoreElement.textContent = scoreText;
       }
 
       function drawBackground() {
